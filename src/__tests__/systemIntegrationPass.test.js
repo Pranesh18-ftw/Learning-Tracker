@@ -382,8 +382,15 @@ describe('Learning Tracker — System Integration Pass (One Reality, Many Views)
       );
     });
 
+    if (capturedContext.focusSession.status === 'ready') act(() => capturedContext.beginFocusRunning());
+    if (capturedContext.focusSession.status === 'running') {
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(capturedContext.focusSession.sessionEndTime);
+      act(() => capturedContext.openReflectionSession());
+      clock.mockRestore();
+    }
     act(() => {
       capturedContext.commitFocusSession({
+        explainWithoutNotes: 'yes',
         durationMinutes: 20,
         notes: 'Verified capacitor electrostatic dynamics.'
       });
@@ -455,6 +462,12 @@ describe('Learning Tracker — System Integration Pass (One Reality, Many Views)
     expect(capturedContext.focusSession.task.name).toBe('Capacitors');
 
     // 5. EVIDENCE: Recorded without notes
+    if (capturedContext.focusSession.status === 'ready') act(() => capturedContext.beginFocusRunning());
+    if (capturedContext.focusSession.status === 'running') {
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(capturedContext.focusSession.sessionEndTime);
+      act(() => capturedContext.openReflectionSession());
+      clock.mockRestore();
+    }
     act(() => {
       capturedContext.commitFocusSession({
         notes: 'Exploration of dielectric permitivity and plate separation.',

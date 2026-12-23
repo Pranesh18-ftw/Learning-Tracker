@@ -126,7 +126,7 @@ export function reassignOutboxToAccount(targetAccountId) {
 
   let changed = 0;
   const updatedOutbox = outbox.map(mutation => {
-    if (mutation.accountId !== targetAccountId) {
+    if (mutation.accountId?.startsWith('usr_local_') && mutation.accountId !== targetAccountId) {
       changed++;
       return {
         ...mutation,
@@ -422,7 +422,18 @@ export function reconcileRemoteState(remoteState = {}) {
 /**
  * Executes a full synchronization cycle
  */
-export async function executeSyncCycle() {
+let inFlight;
+export function executeSyncCycle() {
+  if (!inFlight) {
+    const run = () => flushQueue();
+    inFlight = (typeof navigator !== 'undefined' && navigator.locks?.request
+      ? navigator.locks.request('learning-tracker-sync', run)
+      : run()).finally(() => { inFlight = null; });
+  }
+  return inFlight;
+}
+
+async function flushQueue() {
   const account = getOrCreateAccount();
   const deviceId = getOrCreateDeviceId();
   const meta = getSyncMetadata();
@@ -441,16 +452,20 @@ export async function executeSyncCycle() {
       accountId: account.accountId,
       deviceId,
       lastSyncCursor: meta.lastSyncCursor || 0,
-      mutations: outbox
+      mutations: outbox.filter(m => m.accountId === account.accountId)
     };
 
     const res = await dispatchSyncRequest(payload);
 
     if (res && res.success) {
       // 1. Remove successfully acknowledged mutations from outbox
-      const ackSet = new Set(res.acknowledgedMutationIds || []);
-      const remainingOutbox = outbox.filter(m => !ackSet.has(m.mutationId));
-      safeStorageSet(OUTBOX_STORAGE_KEY, remainingOutbox);
+      if (getOrCreateAccount().accountId !== account.accountId) return { success: false };
+      const sent = new Set(payload.mutations.map(m => m.mutationId));
+      const ackSet = new Set((res.acknowledgedMutationIds || []).filter(id => sent.has(id)));
+      const remainingOutbox = getOutbox().filter(m => !ackSet.has(m.mutationId));
+      if (!safeStorageSet(OUTBOX_STORAGE_KEY, remainingOutbox).ok) {
+        throw new Error('Could not persist sync acknowledgements');
+      }
 
       // 2. Apply remote events
       if (res.serverChanges?.events) {

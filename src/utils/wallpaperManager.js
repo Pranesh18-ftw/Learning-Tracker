@@ -1,3 +1,4 @@
+import { profileKey } from '../utils/profileStorage';
 /**
  * wallpaperManager.js
  *
@@ -205,7 +206,7 @@ export function applyThemeVariables(palette) {
  */
 export function getSavedWallpaper() {
   try {
-    return localStorage.getItem(WALLPAPER_STORAGE_KEY) || dashboardAmbientBg;
+    return localStorage.getItem(profileKey(WALLPAPER_STORAGE_KEY)) || dashboardAmbientBg;
   } catch (e) {
     return dashboardAmbientBg;
   }
@@ -216,7 +217,7 @@ export function getSavedWallpaper() {
  */
 export function getSavedPalette() {
   try {
-    const raw = localStorage.getItem(PALETTE_STORAGE_KEY);
+    const raw = localStorage.getItem(profileKey(PALETTE_STORAGE_KEY));
     return raw ? JSON.parse(raw) : CURATED_WALLPAPERS[0].palette;
   } catch (e) {
     return CURATED_WALLPAPERS[0].palette;

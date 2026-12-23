@@ -486,8 +486,8 @@ export class FirestorePhoneRepository {
     const snapshot = await db.collection('phone_telemetry_summaries')
       .where('ownerUid', '==', ownerUid)
       .get();
-    const batch = db.batch();
-    snapshot.docs.forEach(doc => batch.delete(doc.ref));
+    const timelines = await db.collection('phone_focus_timelines').where('ownerUid', '==', ownerUid).get();
+    const writes = [...snapshot.docs, ...timelines.docs].map(doc => batch => batch.delete(doc.ref));
 
     // Clear dangling telemetry pointers on owner's sessions
     const sessionsSnapshot = await db.collection('phone_focus_sessions')
@@ -495,11 +495,15 @@ export class FirestorePhoneRepository {
       .get();
     sessionsSnapshot.docs.forEach(doc => {
       if (doc.data().reconciledTelemetryId) {
-        batch.update(doc.ref, { reconciledTelemetryId: null, reconciledAtServer: null });
+        writes.push(batch => batch.update(doc.ref, { reconciledTelemetryId: null, reconciledAtServer: null }));
       }
     });
 
-    await batch.commit();
+    for (let i = 0; i < writes.length; i += 400) {
+      const batch = db.batch();
+      writes.slice(i, i + 400).forEach(write => write(batch));
+      await batch.commit();
+    }
     return { deletedCount: snapshot.docs.length };
   }
 
@@ -837,6 +841,9 @@ export function createInMemoryPhoneRepository() {
 
     deleteTelemetryByOwner: async (ownerUid) => {
       let count = 0;
+      for (const [id, t] of timelines.entries()) {
+        if (t.ownerUid === ownerUid) timelines.delete(id);
+      }
       for (const [id, t] of telemetry.entries()) {
         if (t.ownerUid === ownerUid) {
           telemetry.delete(id);

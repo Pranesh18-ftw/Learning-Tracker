@@ -57,9 +57,9 @@ export const ACHIEVEMENTS = [
     color: 'green',
     maxProgress: 1,
     getProgress: ({ sessions = [] }) =>
-      sessions.some(s => Number(s.durationMinutes || s.duration || 0) > 0) ? 1 : 0,
+      sessions.some(s => !s.partial && Number(s.durationMinutes || s.duration || 0) >= 1) ? 1 : 0,
     check: ({ sessions = [] }) =>
-      sessions.some(s => Number(s.durationMinutes || s.duration || 0) > 0)
+      sessions.some(s => !s.partial && Number(s.durationMinutes || s.duration || 0) >= 1)
   },
   {
     id: 'focused-hour',

@@ -117,8 +117,15 @@ describe('P1.1 — Part 14: Real Learner Time, Session, Streak, and Metric Workf
     expect(ctx.focusSession.initialStartTime).toBeDefined();
 
     // Commit focus session with reflection notes
+    if (ctx.focusSession.status === 'ready') act(() => ctx.beginFocusRunning());
+    if (ctx.focusSession.status === 'running') {
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(ctx.focusSession.sessionEndTime);
+      act(() => ctx.openReflectionSession());
+      clock.mockRestore();
+    }
     act(() => {
       ctx.commitFocusSession({
+        explainWithoutNotes: 'yes',
         durationMinutes: 30,
         notes: 'Calculated ARR and CCR1 registers accurately',
         difficulty: 'medium'

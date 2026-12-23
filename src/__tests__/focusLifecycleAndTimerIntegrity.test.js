@@ -62,6 +62,43 @@ describe('P1.5 — Focus / Pomodoro Lifecycle, Timer, Visibility, and Session-Re
     });
   };
 
+  test('zero time and missing recall cannot earn progress, and elapsed seconds override the caller', () => {
+    mountContext();
+    act(() => capturedContext.startFocusSession(sampleTask, 25));
+    const reflect = elapsedMs => act(() => capturedContext.setFocusSession(prev => ({ ...prev, status: 'reflection', elapsedMs })));
+    reflect(0);
+    act(() => capturedContext.commitFocusSession({ explainWithoutNotes: 'yes', durationMinutes: 25 }));
+    expect(capturedContext.sessions).toHaveLength(0);
+    reflect(7000);
+    act(() => capturedContext.commitFocusSession({ durationMinutes: 25 }));
+    expect(capturedContext.sessions).toHaveLength(0);
+    act(() => capturedContext.commitFocusSession({ explainWithoutNotes: 'no', durationMinutes: 25 }));
+    expect(capturedContext.taskCompletions).toHaveLength(0);
+    expect(capturedContext.calculateStreak()).toBe(0);
+    expect(capturedContext.lastAction.partial).toBe(true);
+    expect(capturedContext.sessions[0].partial).toBe(true);
+    expect(capturedContext.sessions[0]).toMatchObject({ durationSeconds: 7, durationMinutes: 7 / 60 });
+  });
+
+  test('Undo restores partial progress and every scheduled entry, leaving other subjects alone', () => {
+    const subject = id => ({ id, name: id, phases: [{ id: 'phase', name: 'Phase', tasks: [
+      { id: 'task', name: 'Intro', subtasks: [{ id: 'first', name: 'First', completed: true }, { id: 'second', name: 'Second', completed: id === 'B' }] }
+    ] }] });
+    localStorage.setItem('roadmap', JSON.stringify([subject('A'), subject('B')]));
+    mountContext();
+    const ids = { subjectId: 'A', phaseId: 'phase', taskId: 'task' };
+    const entries = ['first', 'second'].map(id => ({ ...ids, id, subtaskId: id, scheduledDate: '2026-12-23' }));
+    act(() => capturedContext.setLearningPlan(entries));
+    act(() => capturedContext.startFocusSession({ ...ids, id: 'task', name: 'Intro' }, 25));
+    act(() => capturedContext.setFocusSession(prev => ({ ...prev, status: 'reflection', elapsedMs: 95000 })));
+    act(() => capturedContext.commitFocusSession({ explainWithoutNotes: 'yes' }));
+    expect(capturedContext.learningPlan).toHaveLength(0);
+    act(() => capturedContext.undoLastAction());
+    expect(capturedContext.learningPlan).toEqual(entries);
+    expect(capturedContext.roadmap.map(s => s.phases[0].tasks[0].subtasks.map(t => t.completed))).toEqual([[true, false], [true, true]]);
+    expect(capturedContext.sessions).toHaveLength(0);
+  });
+
   test('1. Focus session creation, timer start, and canonical monotonic elapsed time', () => {
     mountContext();
 
@@ -125,6 +162,10 @@ describe('P1.5 — Focus / Pomodoro Lifecycle, Timer, Visibility, and Session-Re
     expect(capturedContext.focusSession.sessionEndTime).toBe(startTime + 900000 + 1200 * 1000);
     expect(capturedContext.focusSession.elapsedMs).toBe(300000); // Still 5 mins
 
+    expect(capturedContext.focusSession.pauses).toEqual([
+      { startTime: startTime + 300000, endTime: startTime + 900000 }
+    ]);
+
     // Run active for another 7 minutes (420,000 ms)
     nowSpy.mockReturnValue(startTime + 900000 + 420000);
 
@@ -179,14 +220,20 @@ describe('P1.5 — Focus / Pomodoro Lifecycle, Timer, Visibility, and Session-Re
 
     act(() => {
       capturedContext.beginFocusRunning();
-      capturedContext.openReflectionSession();
     });
 
     expect(capturedContext.focusSession.sessionId).toBe(canonicalSessionId);
 
     // Commit focus session
+    if (capturedContext.focusSession.status === 'ready') act(() => capturedContext.beginFocusRunning());
+    if (capturedContext.focusSession.status === 'running') {
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(capturedContext.focusSession.sessionEndTime);
+      act(() => capturedContext.openReflectionSession());
+      clock.mockRestore();
+    }
     act(() => {
       capturedContext.commitFocusSession({
+        explainWithoutNotes: 'yes',
         durationMinutes: 25,
         notes: 'Boundary values evaluated',
         difficulty: 'medium'
@@ -359,6 +406,8 @@ describe('P1.5 — Focus / Pomodoro Lifecycle, Timer, Visibility, and Session-Re
     // Verify commit button works and records 25 minutes
     const submitBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('RECORD EVIDENCE'));
     expect(submitBtn).toBeTruthy();
+    expect(submitBtn.disabled).toBe(true);
+    act(() => Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Confidently')).click());
 
     act(() => {
       submitBtn.click();

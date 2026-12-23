@@ -527,7 +527,7 @@ const DashboardTasks = () => {
     setSelectedTask(task);
     handlePauseFocus();
     const totalElapsedMs = elapsedMsRef.current + (sessionStartTimeRef.current ? Date.now() - sessionStartTimeRef.current : 0);
-    const calculatedMins = Math.max(1, Math.round(totalElapsedMs / 60000)) || defaultDurationMinutes;
+    const calculatedMins = Math.floor(totalElapsedMs / 60000) || '';
     setReflectionMinutes(calculatedMins);
     setWorkflowState('reflection');
   };
@@ -537,7 +537,8 @@ const DashboardTasks = () => {
     if (!selectedTask) return;
 
     const task = selectedTask;
-    const durationNum = Number(reflectionMinutes) || defaultDurationMinutes;
+    const durationNum = Number(reflectionMinutes);
+    if (!Number.isFinite(durationNum) || durationNum < 1 || durationNum > 1440) return;
 
     let completion = null;
     const targetSubtaskId =
@@ -627,7 +628,7 @@ const DashboardTasks = () => {
         phaseId: taskToComplete.phaseId,
         taskId: taskToComplete.taskId,
         subtaskId: targetSubtaskId,
-        durationMinutes: taskToComplete.time || defaultDurationMinutes,
+        durationMinutes: 0,
         notes: 'Completed milestone from dashboard.'
       });
     } else {
@@ -635,22 +636,14 @@ const DashboardTasks = () => {
         subjectId: taskToComplete.subjectId,
         phaseId: taskToComplete.phaseId,
         taskId: taskToComplete.taskId,
-        durationMinutes: taskToComplete.time || defaultDurationMinutes,
+        durationMinutes: 0,
         notes: 'Completed milestone from dashboard.',
         difficulty: 'medium'
       });
     }
 
-    const session = addFocusSession({
-      subjectId: taskToComplete.subjectId,
-      phaseId: taskToComplete.phaseId,
-      taskId: taskToComplete.taskId,
-      subtaskId: targetSubtaskId || null,
-      durationMinutes: taskToComplete.time || defaultDurationMinutes,
-      type: 'task-completion',
-      notes: 'Completed milestone from dashboard.',
-      difficulty: 'medium'
-    });
+    // A manual check-off records completion without inventing study time.
+    if (!completion) return;
 
     const lpEntry = taskToComplete.learningPlanEntryId
       ? (learningPlan || []).find(e => e.id === taskToComplete.learningPlanEntryId)
@@ -658,7 +651,7 @@ const DashboardTasks = () => {
 
     storeCompleteAction(
       targetSubtaskId || taskToComplete.taskId,
-      session?.id,
+      null,
       completion?.id,
       {
         subjectId: taskToComplete.subjectId,
@@ -686,6 +679,7 @@ const DashboardTasks = () => {
   const handleUndo = () => {
     const actionToUndo = lastAction;
     undoLastAction();
+    if (actionToUndo?.partial) return;
     if (actionToUndo?.taskDetails) {
       const restoredSubtaskId =
         actionToUndo.subtaskId ||
@@ -934,7 +928,7 @@ const DashboardTasks = () => {
               Take Concluded!
             </h3>
             <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-              {reflectionMinutes} Minutes of Deep Practice Completed
+              {reflectionMinutes ? reflectionMinutes + ' Minutes of Deep Practice Completed' : 'Enter your actual study time'}
             </p>
           </div>
 
@@ -996,6 +990,7 @@ const DashboardTasks = () => {
 
               <button
                 type="button"
+                disabled={!(Number(reflectionMinutes) >= 1 && Number(reflectionMinutes) <= 1440)}
                 onClick={handleCommitEvidence}
                 className="btn-tactile-emerald px-6 py-2.5 text-sm"
               >
@@ -1077,12 +1072,12 @@ const DashboardTasks = () => {
             </div>
             <div>
               <div className="font-display font-bold text-sm text-white">
-                {lastAction.taskDetails?.name
+                {lastAction.partial ? 'Partial session saved' : lastAction.taskDetails?.name
                   ? `Milestone Completed: “${lastAction.taskDetails.name}”`
                   : 'Milestone Completed! Take logged to permanent archive.'}
               </div>
               <div className="text-xs font-medium text-emerald-300">
-                {punctuationQuote}
+                {lastAction.partial ? 'Your task remains open.' : punctuationQuote}
               </div>
             </div>
           </div>
@@ -1092,7 +1087,7 @@ const DashboardTasks = () => {
               type="button"
               onClick={handleUndo}
               className="btn-tactile-coral px-4 py-2 text-xs flex items-center gap-1.5 shadow-sm rounded-full"
-              title="Undo this completion and restore milestone"
+              title={lastAction.partial ? 'Undo partial session' : 'Undo this completion and restore milestone'}
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Undo Take</span>
@@ -1455,7 +1450,7 @@ const DashboardTasks = () => {
                     <span className="text-xs font-bold text-slate-500 dark:text-slate-400">{latestProof.date || 'Recent'}</span>
                   </div>
                   <h4 className="font-display font-bold text-base text-slate-900 dark:text-white mt-0.5">
-                    “{latestProof.notes || 'Completed without notes.'}”
+                    “{latestProof.notes || (latestProof.partial ? 'Partial session without notes.' : 'Completed without notes.')}”
                   </h4>
                 </div>
               </div>

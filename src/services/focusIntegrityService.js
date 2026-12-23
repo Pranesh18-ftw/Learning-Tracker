@@ -60,8 +60,17 @@ export function setFocusIntegrityEnabled(enabled) {
  * Delete all recorded focus telemetry without affecting learning sessions (Prompt #28)
  */
 export function deleteFocusTelemetryHistory() {
-  safeStorageRemove(STORAGE_KEY_TELEMETRY);
-  return { success: true };
+  const scrub = record => ({ ...record, companionTelemetry: null });
+  for (const key of ['sessions', 'learningTracker_sessions', 'learningTracker_syncOutbox']) {
+    const records = safeStorageGet(key, null);
+    if (!Array.isArray(records)) continue;
+    const clean = records.map(record => {
+      if (record.payload?.companionTelemetry) return { ...record, payload: scrub(record.payload) };
+      return record.companionTelemetry ? scrub(record) : record;
+    });
+    if (!safeStorageSet(key, clean).ok) return { success: false };
+  }
+  return { success: safeStorageRemove(STORAGE_KEY_TELEMETRY) };
 }
 
 /**

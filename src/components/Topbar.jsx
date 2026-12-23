@@ -1,3 +1,5 @@
+import { loadIdentity as readLoginIdentity } from '../utils/identityRealityResolver';
+import { isProfileActive } from '../utils/profileStorage';
 import React, { useState, useEffect, useRef } from 'react';
 import { Moon, Sun, Activity, Zap, Search, Menu, X, Palette } from 'lucide-react';
 import { useRoadmap } from '../context/RoadmapContext';
@@ -18,7 +20,14 @@ import GoogleSignInModal from './GoogleSignInModal';
  */
 const Topbar = ({ activeTab, setActiveTab, streakCount: propStreakCount }) => {
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
-  const [showAuthModal, setShowAuthModal] = useState(false);
+  const [startOnboarding] = useState(() => {
+    const pending = Number(sessionStorage.getItem('lt:pendingLogin'));
+    if (!pending || isProfileActive(null) || Date.now() - pending > 600000) return false;
+    sessionStorage.removeItem('lt:pendingLogin');
+    const goal = readLoginIdentity().destination?.primaryGoal;
+    return !goal || goal === 'Embedded Systems Internship';
+  });
+  const [showAuthModal, setShowAuthModal] = useState(startOnboarding);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const headerRef = useRef(null);
   const prevMobileMenuOpen = useRef(isMobileMenuOpen);
@@ -434,6 +443,7 @@ const Topbar = ({ activeTab, setActiveTab, streakCount: propStreakCount }) => {
       {/* Google Sign-In & Minimal Onboarding Modal */}
       <GoogleSignInModal
         isOpen={showAuthModal}
+        startOnboarding={startOnboarding}
         onClose={() => setShowAuthModal(false)}
         onSuccess={() => {
           setShowAuthModal(false);

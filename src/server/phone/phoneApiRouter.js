@@ -444,6 +444,7 @@ export async function handlePhoneApiRequest(event, injectedRepo = null) {
           ? await repository.getSessionTimeline(targetSessionId)
           : null;
 
+        if (timeline && timeline.ownerUid !== ownerUid) timeline = null;
         if (!timeline) {
           const summary = await repository.getTelemetryBySessionId(targetSessionId, ownerUid);
           if (summary && summary.payload?.timeline) {

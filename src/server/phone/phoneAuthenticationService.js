@@ -115,6 +115,7 @@ export async function authenticateWebRequest(authHeader) {
       return {
         authenticated: true,
         uid: decoded.uid,
+        authTime: decoded.auth_time,
         email: decoded.email || null,
         accountId: `usr_${decoded.uid}`
       };
@@ -148,6 +149,7 @@ export async function authenticateWebRequest(authHeader) {
     return {
       authenticated: true,
       uid: decodedToken.uid,
+      authTime: decodedToken.auth_time,
       email: decodedToken.email || null,
       accountId: `usr_${decodedToken.uid}`
     };

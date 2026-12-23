@@ -33,9 +33,10 @@ import { useDialogA11y } from '../utils/a11y';
 const GoogleSignInModal = ({
   isOpen,
   onClose,
-  onSuccess
+  onSuccess,
+  startOnboarding = false
 }) => {
-  const [step, setStep] = useState('initial'); // 'initial' | 'local_data_prompt' | 'minimal_onboarding' | 'complete'
+  const [step, setStep] = useState(startOnboarding ? 'minimal_onboarding' : 'initial'); // 'initial' | 'local_data_prompt' | 'minimal_onboarding' | 'complete'
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const modalContainerRef = useRef(null);

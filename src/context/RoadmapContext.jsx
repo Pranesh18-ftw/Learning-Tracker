@@ -1,3 +1,4 @@
+import { profileKey, logicalKey } from '../utils/profileStorage';
 import { startBrowserPresenceManager } from '../services/phoneConnectionClient';
 import React, { createContext, useState, useContext, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
@@ -524,7 +525,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
     try {
       setWallpaperState(imageSrc);
       try {
-        localStorage.setItem(WALLPAPER_STORAGE_KEY, imageSrc);
+        localStorage.setItem(profileKey(WALLPAPER_STORAGE_KEY), imageSrc);
       } catch (e) {
         console.warn('Could not persist wallpaper to localStorage:', e);
       }
@@ -536,7 +537,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
       setPaletteState(newPalette);
       applyThemeVariables(newPalette);
       try {
-        localStorage.setItem(PALETTE_STORAGE_KEY, JSON.stringify(newPalette));
+        localStorage.setItem(profileKey(PALETTE_STORAGE_KEY), JSON.stringify(newPalette));
       } catch (e) {}
     } catch (err) {
       console.error('Error applying custom wallpaper:', err);
@@ -550,8 +551,8 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
     setPaletteState(defaultPalette);
     applyThemeVariables(defaultPalette);
     try {
-      localStorage.removeItem(WALLPAPER_STORAGE_KEY);
-      localStorage.removeItem(PALETTE_STORAGE_KEY);
+      localStorage.removeItem(profileKey(WALLPAPER_STORAGE_KEY));
+      localStorage.removeItem(profileKey(PALETTE_STORAGE_KEY));
     } catch (e) {}
   }, []);
 
@@ -840,7 +841,9 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
   // Cross-tab synchronization
   useEffect(() => {
     const handleStorageChange = (e) => {
-      const { key, newValue } = e;
+      const key = logicalKey(e.key);
+      const { newValue } = e;
+      if (!key) return;
       if (isResettingRef.current) return;
 
       try {
@@ -953,6 +956,8 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
       startedAt: validStart.toISOString(),
       endedAt: end.toISOString(),
       durationMinutes: normalizedDuration,
+      durationSeconds: Math.round(normalizedDuration * 60),
+      ...(sessionData.partial && { partial: true }),
       // LOCAL calendar day bucket
       date: resolvedDate,
       type,
@@ -1267,8 +1272,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
 
       // Synchronize Learning Plan: remove any scheduled entry for this subtask and preserve for undo
       const lpEntry = (learningPlan || []).find(
-        entry => entry.subtaskId === actualSubtaskId ||
-                 (entry.taskId === taskId && (!entry.subtaskId || entry.subtaskId === actualSubtaskId))
+        entry => entry.subjectId === subjectId && entry.phaseId === phaseId && entry.taskId === taskId && (!entry.subtaskId || entry.subtaskId === actualSubtaskId)
       );
       if (lpEntry) {
         setLearningPlan(prev => (prev || []).filter(e => e.id !== lpEntry.id));
@@ -1279,7 +1283,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
         phaseId,
         taskId,
         subtaskId: actualSubtaskId,
-        learningPlanEntry: lpEntry || null,
+        previousTask: task, learningPlanEntry: lpEntry || null,
         taskDetails: {
           id: actualSubtaskId,
           subtaskId: actualSubtaskId,
@@ -1419,8 +1423,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
 
     // Synchronize Learning Plan: remove matching scheduled entry and store for undo
     const lpEntry = (learningPlan || []).find(
-      entry => entry.subtaskId === actualSubtaskId ||
-               (entry.taskId === taskId && (!entry.subtaskId || entry.subtaskId === actualSubtaskId))
+      entry => entry.subjectId === subjectId && entry.phaseId === phaseId && entry.taskId === taskId && (!entry.subtaskId || entry.subtaskId === actualSubtaskId)
     );
     if (lpEntry) {
       setLearningPlan(prev => (prev || []).filter(e => e.id !== lpEntry.id));
@@ -1431,7 +1434,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
       phaseId,
       taskId,
       subtaskId: actualSubtaskId,
-      learningPlanEntry: lpEntry || null,
+      previousTask: task, learningPlanEntry: lpEntry || null,
       taskDetails: {
         id: actualSubtaskId,
         subtaskId: actualSubtaskId,
@@ -1540,7 +1543,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
 
     // Synchronize Learning Plan: remove any scheduled entries for this task or its subtasks
     const matchingLpEntries = (learningPlan || []).filter(
-      entry => entry.taskId === taskId
+      entry => entry.subjectId === subjectId && entry.phaseId === phaseId && entry.taskId === taskId
     );
     const primaryLpEntry = matchingLpEntries[0] || null;
     if (matchingLpEntries.length > 0) {
@@ -1553,7 +1556,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
       phaseId,
       taskId,
       subtaskId: null,
-      learningPlanEntry: primaryLpEntry,
+      previousTask: task, learningPlanEntries: matchingLpEntries, learningPlanEntry: primaryLpEntry,
       taskDetails: {
         id: task.id,
         taskId: task.id,
@@ -1634,7 +1637,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
 
       // Synchronize Learning Plan: remove any scheduled entries for this task or its subtasks
       const matchingLpEntries = (learningPlan || []).filter(
-        entry => entry.taskId === taskId
+        entry => entry.subjectId === subjectId && entry.phaseId === phaseId && entry.taskId === taskId
       );
       const primaryLpEntry = matchingLpEntries[0] || null;
       if (matchingLpEntries.length > 0) {
@@ -1647,7 +1650,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
         phaseId,
         taskId,
         subtaskId: null,
-        learningPlanEntry: primaryLpEntry,
+        previousTask: task, learningPlanEntries: matchingLpEntries, learningPlanEntry: primaryLpEntry,
         taskDetails: {
           id: task.id,
           taskId: task.id,
@@ -1900,12 +1903,16 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
 
   // Undo functionality
   const storeCompleteAction = (subtaskId, sessionId, completionId, extra = {}) => {
+    const prior = lastActionRef.current;
+    const same = completionId && prior?.completionId === completionId;
     const action = {
+      ...(same ? prior : {}),
       type: "COMPLETE",
       subtaskId,
       sessionId,
       completionId,
-      ...extra
+      ...extra,
+      ...(same && { previousTask: prior.previousTask, learningPlanEntries: prior.learningPlanEntries, learningPlanEntry: prior.learningPlanEntry || extra.learningPlanEntry })
     };
     lastActionRef.current = action;
     setLastAction(action);
@@ -1926,70 +1933,26 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
 
     if (action.type === "COMPLETE") {
       const currentRoadmap = roadmapRef.current || roadmap;
-      const targetSubtaskId =
-        action.subtaskId ||
-        action.taskDetails?.subtaskId ||
-        (action.taskDetails?.taskId && action.taskDetails?.id !== action.taskDetails?.taskId
-          ? action.taskDetails?.id
-          : null);
+      const targetSubtaskId = action.subtaskId;
       const targetTaskId =
         action.taskId ||
         action.taskDetails?.taskId ||
         (!targetSubtaskId ? action.subtaskId : null);
-      const targetSubtaskName =
-        action.taskDetails?.name || (typeof action.subtaskId === 'string' ? action.subtaskId : null);
-
-      const nextRoadmap = currentRoadmap.map(subject => ({
+      const nextRoadmap = currentRoadmap.map(subject => subject.id !== action.subjectId ? subject : ({
         ...subject,
-        phases: (subject.phases || []).map(phase => ({
+        phases: (subject.phases || []).map(phase => phase.id !== action.phaseId ? phase : ({
           ...phase,
           tasks: (phase.tasks || []).map(task => {
-            const hasSubtaskMatch = (task.subtasks || []).some(s =>
-              Boolean(
-                (targetSubtaskId && (s.id === targetSubtaskId || s.name === targetSubtaskId)) ||
-                (targetSubtaskName && s.name === targetSubtaskName)
-              )
-            );
-
-            if (hasSubtaskMatch) {
-              const updatedSubtasks = (task.subtasks || []).map(subtask => {
-                if (
-                  (targetSubtaskId && (subtask.id === targetSubtaskId || subtask.name === targetSubtaskId)) ||
-                  (targetSubtaskName && subtask.name === targetSubtaskName)
-                ) {
-                  return { ...subtask, completed: false, completedAt: null };
-                }
-                return subtask;
-              });
-              const allDone =
-                updatedSubtasks.length > 0 &&
-                updatedSubtasks.every(s => s.completed === true);
-              return {
-                ...task,
-                subtasks: updatedSubtasks,
-                completed: allDone,
-                completedAt: allDone ? task.completedAt : null
-              };
-            }
-
-            if (
-              (targetTaskId && (task.id === targetTaskId || task.name === targetTaskId)) ||
-              (action.subtaskId && (task.id === action.subtaskId || task.name === action.subtaskId))
-            ) {
-              const updatedSubtasks = (task.subtasks || []).map(subtask => ({
-                ...subtask,
-                completed: false,
-                completedAt: null
-              }));
-              return {
-                ...task,
-                completed: false,
-                completedAt: null,
-                subtasks: updatedSubtasks
-              };
-            }
-
-            return task;
+            if (task.id !== targetTaskId) return task;
+            const before = action.previousTask;
+            if (!before) return task;
+            const subtasks = (task.subtasks || []).map(child => {
+              if (targetSubtaskId && child.id !== targetSubtaskId) return child;
+              const old = before.subtasks?.find(item => item.id === child.id);
+              return old ? { ...child, completed: old.completed, completedAt: old.completedAt } : child;
+            });
+            const completed = subtasks.length ? subtasks.every(child => child.completed) : before.completed;
+            return { ...task, subtasks, completed, completedAt: before.completedAt };
           })
         }))
       }));
@@ -1999,51 +1962,18 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
 
       if (action.sessionId) {
         setSessions(prev => prev.filter(session => session.id !== action.sessionId));
-      } else if (targetSubtaskId || targetTaskId) {
-        setSessions(prev => {
-          const idx = [...prev].reverse().findIndex(
-            s =>
-              (targetSubtaskId && (s.subtaskId === targetSubtaskId || s.subtaskId === targetSubtaskName)) ||
-              (targetTaskId && s.taskId === targetTaskId)
-          );
-          if (idx !== -1) {
-            const actualIdx = prev.length - 1 - idx;
-            return prev.filter((_, i) => i !== actualIdx);
-          }
-          return prev;
-        });
       }
-
       if (action.completionId) {
-        setTaskCompletions(prev =>
-          prev.filter(completion => completion.id !== action.completionId)
-        );
-      } else if (targetSubtaskId || targetTaskId) {
-        setTaskCompletions(prev => {
-          const idx = [...prev].reverse().findIndex(
-            c =>
-              (targetSubtaskId && (c.subtaskId === targetSubtaskId || c.subtaskId === targetSubtaskName)) ||
-              (targetTaskId && c.taskId === targetTaskId)
-          );
-          if (idx !== -1) {
-            const actualIdx = prev.length - 1 - idx;
-            return prev.filter((_, i) => i !== actualIdx);
-          }
-          return prev;
-        });
+        setTaskCompletions(prev => prev.filter(c => c.id !== action.completionId));
       }
-
-      if (action.learningPlanEntry) {
-        setLearningPlan(prev => {
-          const exists = (prev || []).some(e => e.id === action.learningPlanEntry.id);
-          return exists ? prev : [...(prev || []), action.learningPlanEntry];
-        });
+      const entries = action.learningPlanEntries || (action.learningPlanEntry ? [action.learningPlanEntry] : []);
+      if (entries.length) {
+        setLearningPlan(prev => [...prev, ...entries.filter(entry => !prev.some(e => e.id === entry.id))]);
       }
 
       // Enqueue revocation tombstone for sync propagation
       try {
-        const targetEventId = action.completionId || action.sessionId || targetSubtaskId || targetTaskId;
-        if (targetEventId) {
+        for (const targetEventId of [action.completionId, action.sessionId].filter(Boolean)) {
           enqueueMutation({
             entityType: SYNC_ENTITY_TYPES.UNDO_REVOCATION,
             operation: SYNC_OPERATIONS.REVOKE_EVENT,
@@ -2596,6 +2526,11 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
     });
   };
 
+  const closePause = session => session.pausedAt == null ? {} : ({
+    pausedAt: null,
+    pauses: [...(session.pauses || []), { startTime: session.pausedAt, endTime: Date.now() }]
+  });
+
   const pauseFocusSession = () => {
     setFocusSession(prev => {
       if (!prev || (prev.status !== 'running' && prev.status !== 'break')) return prev;
@@ -2614,6 +2549,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
       return {
         ...prev,
         status: isBreak ? 'break-paused' : 'paused',
+        pausedAt: prev.pausedAt ?? Date.now(),
         timeLeftSeconds: remainingSecs,
         sessionStartTime: null,
         sessionEndTime: null,
@@ -2632,6 +2568,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
       return {
         ...prev,
         status: isBreak ? 'break' : 'running',
+        ...(isBreak ? {} : closePause(prev)),
         sessionStartTime: Date.now(),
         sessionEndTime: Date.now() + secs * 1000
       };
@@ -2674,6 +2611,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
       return {
         ...prev,
         status: 'break',
+        pausedAt: prev.pausedAt ?? now,
         isBreak: true,
         sessionStartTime: now,
         sessionEndTime: now + (resolvedBreakMins * 60 * 1000),
@@ -2697,6 +2635,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
         status: 'running',
         isBreak: false,
         pomodoroCycle: nextCycle,
+        ...closePause(prev),
         targetMinutes: (prev.targetMinutes || 0) + nextWorkMins,
         sessionStartTime: now,
         sessionEndTime: now + (nextWorkMins * 60 * 1000),
@@ -2725,6 +2664,8 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
       return {
         ...prev,
         status: 'reflection',
+        ...closePause(prev),
+        finishedAt: Date.now(),
         timeLeftSeconds: 0,
         sessionStartTime: null,
         sessionEndTime: null,
@@ -2739,16 +2680,18 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
     isFocusCommittingRef.current = true;
     try {
       const task = focusSession.task;
-      const maxAllowedMinutes = focusSession.targetMinutes || 25;
-      const computedMinutes = Math.max(1, Math.min(maxAllowedMinutes, Math.round((focusSession.elapsedMs || 0) / 60000)));
-      const durationNum = Number(reflectionData.durationMinutes) || computedMinutes;
+      const durationSeconds = Math.floor(Math.min(focusSession.elapsedMs || 0, focusSession.targetMinutes * 60000) / 1000);
+      if (focusSession.status !== 'reflection' || !Number.isFinite(durationSeconds) || durationSeconds < 1 ||
+          !['yes', 'partly', 'no'].includes(reflectionData.explainWithoutNotes)) return;
+      const durationNum = durationSeconds / 60;
 
       const targetSubtaskId =
         task.subtaskId ||
         (task.taskId && task.id !== task.taskId ? task.id : null);
 
       let completion = null;
-      if (targetSubtaskId) {
+      const partial = durationSeconds < 60;
+      if (!partial && targetSubtaskId) {
         completion = completeSubtask({
           subjectId: task.subjectId,
           phaseId: task.phaseId,
@@ -2759,25 +2702,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
           difficulty: reflectionData.difficulty || 'medium',
           explainWithoutNotes: reflectionData.explainWithoutNotes || null
         });
-
-        storeCompleteAction(targetSubtaskId, null, completion?.id, {
-          subjectId: task.subjectId,
-          phaseId: task.phaseId,
-          taskId: task.taskId,
-          subtaskId: targetSubtaskId,
-          taskDetails: {
-            id: targetSubtaskId,
-            subtaskId: targetSubtaskId,
-            name: task.name,
-            taskId: task.taskId,
-            taskName: task.taskName || task.name,
-            subjectId: task.subjectId,
-            subjectName: task.subjectName,
-            phaseId: task.phaseId,
-            phaseName: task.phaseName
-          }
-        });
-      } else {
+      } else if (!partial) {
         completion = completeTask({
           subjectId: task.subjectId,
           phaseId: task.phaseId,
@@ -2786,18 +2711,6 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
           notes: reflectionData.notes || '',
           difficulty: reflectionData.difficulty || 'medium',
           explainWithoutNotes: reflectionData.explainWithoutNotes || null
-        });
-        storeCompleteAction(task.taskId, null, completion?.id, {
-          subjectId: task.subjectId,
-          phaseId: task.phaseId,
-          taskId: task.taskId,
-          subtaskId: null,
-          taskDetails: {
-            id: task.taskId,
-            name: task.name,
-            subjectId: task.subjectId,
-            phaseId: task.phaseId
-          }
         });
       }
 
@@ -2819,8 +2732,9 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
         taskId: task.taskId,
         subtaskId: targetSubtaskId,
         durationMinutes: durationNum,
+        partial,
         startedAt: sessionStartInstant,
-        endedAt: new Date(),
+        endedAt: new Date(focusSession.finishedAt || Date.now()),
         type: 'focus',
         notes: reflectionData.notes || '',
         difficulty: reflectionData.difficulty || 'medium',
@@ -2838,6 +2752,8 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
           phaseId: task.phaseId,
           taskId: task.taskId,
           subtaskId: targetSubtaskId || null,
+          partial,
+          learningPlanEntry: partial ? null : learningPlan.find(e => e.id === task.learningPlanEntryId),
           taskDetails: task
         }
       );
@@ -2852,7 +2768,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
         explainWithoutNotes: reflectionData.explainWithoutNotes || null
       });
 
-      if (task.learningPlanEntryId) {
+      if (!partial && task.learningPlanEntryId) {
         setLearningPlan(prev => (prev || []).filter(e => e.id !== task.learningPlanEntryId));
       }
 
@@ -3120,8 +3036,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
     const freshLocal = getOrCreateAccount();
     setAccount(freshLocal);
     setRegisteredDevices(getRegisteredDevices());
-    clearOutbox();
-    setOutboxCount(0);
+    setOutboxCount(getOutboxCount());
     return freshLocal;
   };
 

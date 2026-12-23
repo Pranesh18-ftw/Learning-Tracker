@@ -239,8 +239,15 @@ describe('P1.4 — Event, Achievement, Derived-State, and Side-Effect Integrity'
     });
 
     // Commit focus session with reflection
+    if (capturedContext.focusSession.status === 'ready') act(() => capturedContext.beginFocusRunning());
+    if (capturedContext.focusSession.status === 'running') {
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(capturedContext.focusSession.sessionEndTime);
+      act(() => capturedContext.openReflectionSession());
+      clock.mockRestore();
+    }
     act(() => {
       capturedContext.commitFocusSession({
+        explainWithoutNotes: 'yes',
         durationMinutes: 25,
         notes: 'Reviewing RC filter resonance frequency'
       });
@@ -274,8 +281,15 @@ describe('P1.4 — Event, Achievement, Derived-State, and Side-Effect Integrity'
       );
     });
 
+    if (capturedContext.focusSession.status === 'ready') act(() => capturedContext.beginFocusRunning());
+    if (capturedContext.focusSession.status === 'running') {
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(capturedContext.focusSession.sessionEndTime);
+      act(() => capturedContext.openReflectionSession());
+      clock.mockRestore();
+    }
     act(() => {
       capturedContext.commitFocusSession({
+        explainWithoutNotes: 'yes',
         durationMinutes: 30,
         notes: 'Calculated cutoff frequency'
       });

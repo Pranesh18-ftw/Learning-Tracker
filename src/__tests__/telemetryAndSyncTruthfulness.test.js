@@ -108,6 +108,7 @@ describe('P0.3 — Truthfulness Hardening: Telemetry & Cloud Sync Invariants', (
     const onCommitEvidence = jest.fn();
     const mockSession = {
       id: 'sess-standalone',
+      elapsedMs: 1500000,
       sessionId: 'sess-standalone',
       status: 'reflection',
       targetMinutes: 25,
@@ -129,6 +130,7 @@ describe('P0.3 — Truthfulness Hardening: Telemetry & Cloud Sync Invariants', (
     expect(container.textContent).toContain('Phone not connected');
     expect(container.textContent).toContain('Phone telemetry unavailable');
 
+    act(() => Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Confidently')).click());
     // Click Record Evidence & Return
     const recordBtn = container.querySelector('button.bg-emerald-500');
     expect(recordBtn).not.toBeNull();

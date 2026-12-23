@@ -99,6 +99,35 @@ describe('P0.1 Real Firebase Google Authentication Subsystem', () => {
   // ============================================================
   // 1. AUTHENTICATED STARTUP (Prompt Success Condition #4 & #9)
   // ============================================================
+  test('a stale sign-in cannot erase local data or report successful deletion', async () => {
+    const user = { uid: 'old', getIdTokenResult: async () => ({ authTime: new Date(0).toISOString() }), delete: jest.fn() };
+    getAuth().currentUser = user;
+    linkAuthProvider({ uid: user.uid, provider: 'google' });
+    safeStorageSet('sessions', [{ id: 'keep' }]);
+    expect(await deleteUserAccountPermanently()).toMatchObject({ success: false });
+    expect(user.delete).not.toHaveBeenCalled();
+    expect(safeStorageGet('sessions')).toEqual([{ id: 'keep' }]);
+  });
+
+  test('Firebase rejection after a cloud purge reports partial failure and retains local progress', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => ({ deleted: true }) }));
+    const user = { uid: 'a', getIdToken: async () => 'test',
+      getIdTokenResult: async () => ({ authTime: new Date().toISOString() }),
+      delete: jest.fn().mockRejectedValue(new Error('offline')) };
+    try {
+      getAuth().currentUser = user;
+      linkAuthProvider({ uid: user.uid, provider: 'google' });
+      safeStorageSet('sessions', [{ id: 'keep' }]);
+      const result = await deleteUserAccountPermanently();
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('Cloud data was removed');
+      expect(safeStorageGet('sessions')).toEqual([{ id: 'keep' }]);
+    } finally {
+      global.fetch = originalFetch;
+    }
+  });
+
   test('1. Authenticated startup: onAuthStateChanged restores real Firebase user from persistence', (done) => {
     const mockFirebaseUser = {
       uid: 'firebase_user_startup_101',

@@ -1,3 +1,4 @@
+import { profileKey, logicalKey } from './profileStorage';
 /**
  * storage.js
  *
@@ -57,7 +58,7 @@ export function safeStorageInspect(key) {
 
   let raw = null;
   try {
-    raw = window.localStorage.getItem(key);
+    raw = window.localStorage.getItem(profileKey(key));
   } catch (error) {
     console.error(`Failed to read localStorage key "${key}"`, error);
     return {
@@ -115,7 +116,7 @@ export function safeStorageInspect(key) {
 export function safeStorageQuarantine(key, raw, error = null) {
   if (!isStorageAvailable() || raw === null || raw === undefined) return false;
   try {
-    const quarantineKey = `${QUARANTINE_PREFIX}${key}`;
+    const quarantineKey = profileKey(`${QUARANTINE_PREFIX}${key}`);
     const payload = JSON.stringify({
       originalKey: key,
       quarantinedAt: new Date().toISOString(),
@@ -138,7 +139,7 @@ export function getQuarantinedKeys() {
   const keys = [];
   try {
     for (let i = 0; i < window.localStorage.length; i++) {
-      const k = window.localStorage.key(i);
+      const k = logicalKey(window.localStorage.key(i));
       if (k && k.startsWith(QUARANTINE_PREFIX)) {
         keys.push(k.substring(QUARANTINE_PREFIX.length));
       }
@@ -155,7 +156,7 @@ export function getQuarantinedKeys() {
 export function getQuarantinedData(key) {
   if (!isStorageAvailable()) return null;
   try {
-    const raw = window.localStorage.getItem(`${QUARANTINE_PREFIX}${key}`);
+    const raw = window.localStorage.getItem(profileKey(`${QUARANTINE_PREFIX}${key}`));
     return raw ? JSON.parse(raw) : null;
   } catch (e) {
     return null;
@@ -168,7 +169,7 @@ export function getQuarantinedData(key) {
 export function removeQuarantinedData(key) {
   if (!isStorageAvailable()) return false;
   try {
-    window.localStorage.removeItem(`${QUARANTINE_PREFIX}${key}`);
+    window.localStorage.removeItem(profileKey(`${QUARANTINE_PREFIX}${key}`));
     return true;
   } catch (e) {
     return false;
@@ -229,7 +230,7 @@ export function safeStorageSet(key, value) {
   }
 
   try {
-    window.localStorage.setItem(key, serialized);
+    window.localStorage.setItem(profileKey(key), serialized);
     return {
       ok: true,
       error: null,
@@ -260,7 +261,7 @@ export function safeStorageSet(key, value) {
 export function safeStorageRemove(key) {
   if (!isStorageAvailable()) return false;
   try {
-    window.localStorage.removeItem(key);
+    window.localStorage.removeItem(profileKey(key));
     return true;
   } catch (error) {
     console.error(`Failed to remove localStorage key "${key}"`, error);
@@ -277,15 +278,12 @@ export function safeStorageRemove(key) {
 export function safeStorageClear(prefix = null) {
   if (!isStorageAvailable()) return false;
   try {
-    if (!prefix) {
-      window.localStorage.clear();
-      return true;
-    }
+
 
     const keysToRemove = [];
     for (let i = 0; i < window.localStorage.length; i++) {
       const k = window.localStorage.key(i);
-      if (k && k.startsWith(prefix)) {
+      if (k && logicalKey(k)?.startsWith(prefix || '')) {
         keysToRemove.push(k);
       }
     }

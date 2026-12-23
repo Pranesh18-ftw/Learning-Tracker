@@ -283,13 +283,13 @@ export function buildAttentionTimeline({
       intervals: [],
       metrics: {
         totalSeconds,
-        focusedSeconds: totalSeconds,
+        focusedSeconds: 0,
         distractionSeconds: 0,
         pausedSeconds: 0,
-        unobservedSeconds: isCompanionPaired ? 0 : totalSeconds,
+        unobservedSeconds: totalSeconds,
         interruptionCount: 0,
-        longestUninterruptedSeconds: totalSeconds,
-        coveragePercent: isCompanionPaired ? 100 : 0,
+        longestUninterruptedSeconds: 0,
+        coveragePercent: 0,
         hasDetailedTimeline: false
       }
     };
@@ -366,7 +366,7 @@ export function buildAttentionTimeline({
     }
 
     // Check if phone was unobserved
-    if (!isCompanionPaired || !hasUsageAccess) {
+    if (!isCompanionPaired || !hasUsageAccess || normalizedObserved.length === 0) {
       rawSegments.push({
         startTime: segStart,
         endTime: segEnd,
@@ -479,9 +479,10 @@ export function buildAttentionTimeline({
     }
   });
 
-  const observedSeconds = Math.max(0, totalSeconds - unobservedSeconds);
-  const coveragePercent = totalSeconds > 0
-    ? Math.round((observedSeconds / totalSeconds) * 100)
+  const workSeconds = Math.max(0, totalSeconds - pausedSeconds);
+  const observedSeconds = Math.max(0, workSeconds - unobservedSeconds);
+  const coveragePercent = workSeconds > 0
+    ? Math.round((observedSeconds / workSeconds) * 100)
     : 0;
 
   return {

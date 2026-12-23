@@ -133,9 +133,9 @@ export const calculateStreak = (
     return 0;
   }
 
-  // Filter out zero-minute sessions
+  // Partial sessions under a minute do not qualify for a streak
   const validSessions = sessionsList.filter(
-    session => Number(session.durationMinutes || session.duration || 0) > 0
+    session => Number(session.durationMinutes || session.duration || 0) >= 1
   );
 
   const sessionDates = new Set(

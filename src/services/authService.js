@@ -1,3 +1,5 @@
+import { requestLearningSync } from './learningSync';
+import { isProfileActive, requestGuestClaim, setDeletingProfile } from '../utils/profileStorage';
 /**
  * authService.js
  *
@@ -400,6 +402,7 @@ export function subscribeToAuthState(callback) {
   }
 
   return onAuthStateChanged(auth, (firebaseUser) => {
+    if (!isProfileActive(firebaseUser?.uid)) return;
     const isFirstResolution = !_hasAuthResolvedOnce;
     _hasAuthResolvedOnce = true;
 
@@ -482,6 +485,8 @@ export async function signInWithGoogle(options = {}) {
 
   // 1. Honest Configuration Check: Never simulate or fall back to fake auth
   if (!isFirebaseConfigured()) {
+    sessionStorage.removeItem('lt:pendingLogin');
+    requestGuestClaim(false);
     setAccountState(ACCOUNT_STATES.SIGNED_OUT);
     return {
       success: false,
@@ -504,6 +509,8 @@ export async function signInWithGoogle(options = {}) {
   const provider = getGoogleAuthProvider();
 
   try {
+    requestGuestClaim(claimExistingLocalData && hasExistingLocalData());
+    sessionStorage.setItem('lt:pendingLogin', String(Date.now()));
     let userCredential;
 
     if (useRedirect) {
@@ -530,6 +537,7 @@ export async function signInWithGoogle(options = {}) {
     }
 
     const firebaseUser = userCredential.user;
+    if (!isProfileActive(firebaseUser.uid)) return { success: true, redirectInitiated: true };
     const derivedAccountId = `usr_${firebaseUser.uid}`;
 
     // Update canonical account identity with Firebase user UID
@@ -569,6 +577,7 @@ export async function signInWithGoogle(options = {}) {
       hasLocalData: hasLocal
     };
   } catch (err) {
+    requestGuestClaim(false);
     setAccountState(ACCOUNT_STATES.SIGNED_OUT);
     return {
       success: false,
@@ -589,7 +598,7 @@ export async function signOutUser({ clearLocalData = false } = {}) {
     try {
       await firebaseSignOut(auth);
     } catch (e) {
-      console.warn('Firebase sign-out error:', e.message);
+      throw e;
     }
   }
 
@@ -611,11 +620,30 @@ export async function signOutUser({ clearLocalData = false } = {}) {
  */
 export async function deleteUserAccountPermanently() {
   const auth = getFirebaseAuth();
+  const account = getOrCreateAccount();
+  if (account.authProvider === 'google' && (!auth?.currentUser || account.accountId !== 'usr_' + auth.currentUser.uid)) {
+    return { success: false, error: 'Sign in again before deleting this account.' };
+  }
   if (auth && auth.currentUser) {
+    if (account.accountId !== 'usr_' + auth.currentUser.uid) return { success: false, error: 'Reload before deleting this account.' };
+    setDeletingProfile(true);
+    let purged = false;
     try {
-      await auth.currentUser.delete();
+      const user = auth.currentUser;
+      const token = await user.getIdTokenResult(true);
+      if (!Number.isFinite(Date.parse(token.authTime)) || Date.now() - Date.parse(token.authTime) > 240000) {
+        throw Object.assign(new Error('Sign in again'), { code: 'auth/requires-recent-login' });
+      }
+      const removed = await requestLearningSync(user, 'DELETE');
+      if (!removed.deleted) throw new Error('Cloud deletion failed');
+      purged = true;
+      await user.delete();
     } catch (e) {
-      console.warn('Firebase user deletion error:', e.message);
+      setDeletingProfile(false);
+      if (purged) return { success: false, error: 'Cloud data was removed, but account deletion failed. Your local data is preserved. Sign in again and retry.' };
+      return { success: false, error: e.code === 'auth/requires-recent-login'
+        ? 'Sign out and sign back in before deleting your account.'
+        : 'Account deletion failed. Local data was preserved. Please retry.' };
     }
   }
 
@@ -634,6 +662,7 @@ export async function deleteUserAccountPermanently() {
     'dailyGoals',
     'notes',
     'learningTracker_identity',
+    'learningTracker_cloudCheckpoint', 'learningTracker_focusTelemetry', 'learningTracker_appOverrides', 'learningTracker_syncMetadata',
     'learningTracker_companionDevice',
     'learningTracker_pairingTokens'
   ];

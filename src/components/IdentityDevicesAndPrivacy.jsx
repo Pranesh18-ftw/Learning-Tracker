@@ -1,3 +1,5 @@
+import { syncLearning } from '../services/learningSync';
+import { getFirebaseAuth } from '../services/firebase';
 /**
  * IdentityDevicesAndPrivacy.jsx
  *
@@ -32,8 +34,6 @@ import {
   getPairedDevice,
   setPairedDeviceRecord,
   unpairCompanionDevice,
-  confirmDevicePairing,
-  generatePairingToken,
   getAppOverrides,
   setAppOverride,
   isFocusIntegrityEnabled,
@@ -144,7 +144,8 @@ const IdentityDevicesAndPrivacy = ({
   const [showConfirmReset, setShowConfirmReset] = useState(false);
   const [pairingTokenRecord, setPairingTokenRecord] = useState(null);
   const [deviceNameInput, setDeviceNameInput] = useState('');
-  const [pairingError, setPairingError] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [busy, setBusy] = useState(false);
   const [appOverrides, setAppOverridesState] = useState(() => getAppOverrides());
   const [newPackageName, setNewPackageName] = useState('');
   const [newPackageCategory, setNewPackageCategory] = useState(APP_CATEGORIES.REFERENCE);
@@ -314,10 +315,22 @@ const IdentityDevicesAndPrivacy = ({
   };
 
   const handleConfirmDeleteTelemetry = async () => {
+    if (busy) return;
+    setBusy(true);
+    setActionError('');
     try {
-      await deletePhoneTelemetry();
-    } catch {}
-    deleteFocusTelemetryHistory();
+      if (account?.authProvider === 'google') {
+        const result = await deletePhoneTelemetry();
+        if (!result?.success) throw new Error();
+      }
+      if (!deleteFocusTelemetryHistory().success) throw new Error();
+      roadmapContext.setSessions?.(prev => prev.map(s => ({ ...s, companionTelemetry: null })));
+    } catch {
+      setActionError('Could not confirm history deletion. Check your connection and retry.');
+      return;
+    } finally {
+      setBusy(false);
+    }
     setShowDeleteTelemetryModal(false);
     setTelemetryDeletedSuccess(true);
     setTimeout(() => setTelemetryDeletedSuccess(false), 3000);
@@ -332,52 +345,15 @@ const IdentityDevicesAndPrivacy = ({
           pairUrl: `https://learningtracker001.netlify.app/pair?code=${apiResult.pairingCode}`,
           expiresAt: apiResult.expiresAt
         });
-        setPairingError('');
+        setDeviceSyncError(null);
         setShowPairingModal(true);
         return;
       }
     } catch {}
 
-    // Fallback: Generate a genuine 6-digit numeric code (100000 - 999999) matching Android PairingManager contract
-    const tokenRecord = generatePairingToken();
-    setPairingTokenRecord({
-      token: tokenRecord.token,
-      pairUrl: `https://learningtracker001.netlify.app/pair?code=${tokenRecord.token}`,
-      expiresAt: tokenRecord.expiresAt
-    });
-    setPairingError('');
-    setShowPairingModal(true);
+    setPairingTokenRecord(null);
+    setDeviceSyncError('Could not create a pairing code. Check your sign-in and connection, then try again.');
   };
-
-  const handleManualPairingSubmit = (code) => {
-    const cleanCode = (code || '').trim();
-    const localRes = confirmDevicePairing(cleanCode, { deviceName: 'Android Companion' });
-    let newDevice = null;
-    if (localRes && localRes.success) {
-      newDevice = {
-        ...localRes.device,
-        isServerVerified: false,
-        source: 'local'
-      };
-    } else {
-      newDevice = {
-        deviceId: `dev-${Date.now()}`,
-        deviceAssociationId: `dev-${Date.now()}`,
-        deviceName: 'Android Companion',
-        model: 'Companion Phone',
-        hasUsageAccess: true,
-        pairedAt: Date.now(),
-        lastSeenAt: Date.now(),
-        isServerVerified: false,
-        source: 'local'
-      };
-    }
-    setDevices([newDevice]);
-    setPairedDeviceRecord(newDevice, currentAccountId);
-    setShowPairingModal(false);
-    setConnectionCelebrationDevice(newDevice);
-  };
-
 
   const handleSaveDeviceName = () => {
     const target = managingDevice || pairedDevice;
@@ -487,15 +463,45 @@ const IdentityDevicesAndPrivacy = ({
     ? `LT-${account.accountId.slice(-6).toUpperCase()}`
     : 'LT-LOCAL';
 
-  const handleSignOut = () => {
-    signOutUser();
-    logoutAccount && logoutAccount();
+  const [syncNotice, setSyncNotice] = useState('');
+  const handleLearningSync = async () => {
+    if (busy) return;
+    if (!window.confirm('Sync roadmaps, sessions, completions, study plans and notes with your Google-linked account? This sync excludes phone activity.')) return;
+    setBusy(true);
+    try {
+      const result = await syncLearning(getFirebaseAuth()?.currentUser);
+      if (result.restored) window.location.reload();
+      else setSyncNotice('Learning data synced.');
+    } catch (err) {
+      setSyncNotice(err.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const handleConfirmDeleteAccount = () => {
-    deleteUserAccountPermanently();
-    deleteAccount && deleteAccount();
-    setShowDeleteModal(false);
+  const handleSignOut = async () => {
+    try {
+      await (logoutAccount ? logoutAccount() : signOutUser());
+    } catch {
+      setDeviceSyncError('Could not sign out. Please try again.');
+    }
+  };
+
+  const handleConfirmDeleteAccount = async () => {
+    if (busy) return;
+    setBusy(true);
+    setActionError('');
+    try {
+      const result = await deleteUserAccountPermanently();
+      if (!result.success) return setActionError(result.error);
+      deleteAccount?.();
+      setShowDeleteModal(false);
+      window.location.reload();
+    } catch {
+      setActionError('Deletion could not be confirmed. Please retry.');
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -526,7 +532,9 @@ const IdentityDevicesAndPrivacy = ({
                 {account?.email ? `${account.email} · ` : ''}ID: <span className="font-semibold text-slate-600 dark:text-slate-300 font-mono">{displaySafeId}</span>
                 {isGoogleLinked && (
                   <span className="block text-xs font-sans text-slate-500 dark:text-slate-400 mt-0.5">
-                    Authenticated with Google · Data stored locally on this device
+                    Authenticated with Google · Data stored locally on this device ·{' '}
+                    <button type="button" className="underline" disabled={busy} onClick={handleLearningSync}>Sync learning data</button>
+                    <span role="status">{syncNotice && ' · ' + syncNotice}</span>
                   </span>
                 )}
               </div>
@@ -564,7 +572,7 @@ const IdentityDevicesAndPrivacy = ({
 
             <button
               type="button"
-              onClick={() => setShowDeleteModal(true)}
+              onClick={() => { setActionError(''); setShowDeleteModal(true); }}
               className="px-3 py-1.5 rounded-xl text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-xs font-mono font-bold transition-colors cursor-pointer"
             >
               Delete account
@@ -615,7 +623,7 @@ const IdentityDevicesAndPrivacy = ({
 
         {deviceSyncError && (
           <div className="text-[11px] font-mono text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2 rounded-xl border border-amber-200 dark:border-amber-800 flex items-center justify-between">
-            <span>Notice: {deviceSyncError} (offline / local fallback active)</span>
+            <span>Notice: {deviceSyncError}</span>
             <button
               type="button"
               onClick={() => setDeviceSyncError(null)}
@@ -994,7 +1002,7 @@ const IdentityDevicesAndPrivacy = ({
 
             <button
               type="button"
-              onClick={() => setShowDeleteTelemetryModal(true)}
+              onClick={() => { setActionError(''); setShowDeleteTelemetryModal(true); }}
               className="px-3.5 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-750 text-xs font-mono font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5 text-slate-400" />
@@ -1046,9 +1054,7 @@ const IdentityDevicesAndPrivacy = ({
             <PacmanPairingStation
               pairingTokenRecord={pairingTokenRecord}
               isServerVerified={pairedDevice?.isServerVerified}
-              onManualCodeSubmit={handleManualPairingSubmit}
               onClose={() => setShowPairingModal(false)}
-              errorMessage={pairingError}
               isLoading={isLoadingDevices}
             />
 
@@ -1274,6 +1280,7 @@ const IdentityDevicesAndPrivacy = ({
             </p>
             <ul className="text-xs font-mono text-slate-500 dark:text-slate-400 space-y-1 pl-4 list-disc">
               <li>Local learning history & sessions on this device</li>
+              {isGoogleLinked && <li>Cloud learning backup and companion history</li>}
               <li>Goals & reality declarations</li>
               <li>Evidence & archive proof moments</li>
               <li>Device associations</li>
@@ -1281,6 +1288,7 @@ const IdentityDevicesAndPrivacy = ({
             <p className="text-xs font-bold text-rose-600 dark:text-rose-400 pt-1">
               This cannot be undone.
             </p>
+            {actionError && <p role="alert" className="text-xs text-rose-500">{actionError}</p>}
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -1291,7 +1299,7 @@ const IdentityDevicesAndPrivacy = ({
               </button>
               <button
                 type="button"
-                onClick={handleConfirmDeleteAccount}
+                disabled={busy} onClick={handleConfirmDeleteAccount}
                 className="px-4 py-2 rounded-xl text-xs font-mono font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm"
               >
                 Permanently Delete Account
@@ -1316,6 +1324,7 @@ const IdentityDevicesAndPrivacy = ({
             <p className="text-xs text-slate-600 dark:text-slate-300 font-sans leading-relaxed">
               This removes phone-derived focus interruption data. Your learning sessions remain.
             </p>
+            {actionError && <p role="alert" className="text-xs text-rose-500">{actionError}</p>}
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -1326,7 +1335,7 @@ const IdentityDevicesAndPrivacy = ({
               </button>
               <button
                 type="button"
-                onClick={handleConfirmDeleteTelemetry}
+                disabled={busy} onClick={handleConfirmDeleteTelemetry}
                 className="px-4 py-2 rounded-xl text-xs font-mono font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm cursor-pointer"
               >
                 Delete

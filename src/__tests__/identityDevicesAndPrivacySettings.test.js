@@ -289,6 +289,15 @@ describe('IdentityDevicesAndPrivacy — Server Device Synchronization & Settings
     expect(container.textContent).toContain('No phone connected');
   });
 
+  test('a failed pairing request never displays an unregistered code', async () => {
+    listPairedDevicesSpy.mockResolvedValueOnce({ success: true, devices: [] });
+    startPairingSessionSpy.mockResolvedValueOnce({ success: false });
+    await act(async () => { root.render(<IdentityDevicesAndPrivacy />); });
+    await act(async () => { Array.from(container.querySelectorAll('button')).find(b => b.textContent.trim() === 'Connect Phone').click(); });
+    expect(container.textContent).toContain('Could not create a pairing code');
+    expect(container.textContent).not.toContain('Connect Android Companion');
+  });
+
   test('8. Pairing modal provides explicit "Check status" button that discovers device', async () => {
     listPairedDevicesSpy.mockResolvedValueOnce({
       success: true,

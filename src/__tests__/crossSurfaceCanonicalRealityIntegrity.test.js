@@ -316,9 +316,13 @@ describe('P1.6 Cross-Surface Integration and Canonical-Reality Audit', () => {
       }, 30);
     });
 
+    if (capturedContext.focusSession.status === 'ready') act(() => capturedContext.beginFocusRunning());
+    if (capturedContext.focusSession.status === 'running') {
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(capturedContext.focusSession.sessionEndTime);
+      act(() => capturedContext.openReflectionSession());
+      clock.mockRestore();
+    }
     act(() => {
-      capturedContext.beginFocusRunning();
-      capturedContext.openReflectionSession();
       capturedContext.commitFocusSession({
         notes: 'Derived differential equation and time constant from first principles without looking at notes',
         difficulty: 'hard',
@@ -384,9 +388,13 @@ describe('P1.6 Cross-Surface Integration and Canonical-Reality Audit', () => {
       }, 25);
     });
 
+    if (capturedContext.focusSession.status === 'ready') act(() => capturedContext.beginFocusRunning());
+    if (capturedContext.focusSession.status === 'running') {
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(capturedContext.focusSession.sessionEndTime);
+      act(() => capturedContext.openReflectionSession());
+      clock.mockRestore();
+    }
     act(() => {
-      capturedContext.beginFocusRunning();
-      capturedContext.openReflectionSession();
       capturedContext.commitFocusSession({
         notes: 'Re-verified RC derivation without reference notes',
         difficulty: 'medium',
@@ -615,9 +623,13 @@ describe('P1.6 Cross-Surface Integration and Canonical-Reality Audit', () => {
       }, 25);
     });
 
+    if (capturedContext.focusSession.status === 'ready') act(() => capturedContext.beginFocusRunning());
+    if (capturedContext.focusSession.status === 'running') {
+      const clock = jest.spyOn(Date, 'now').mockReturnValue(capturedContext.focusSession.sessionEndTime);
+      act(() => capturedContext.openReflectionSession());
+      clock.mockRestore();
+    }
     act(() => {
-      capturedContext.beginFocusRunning();
-      capturedContext.openReflectionSession();
       capturedContext.commitFocusSession({
         notes: 'Autonomous session without phone companion',
         difficulty: 'medium',

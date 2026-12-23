@@ -75,7 +75,7 @@ const FocusSpace = ({
   const [activeTool, setActiveTool] = useState(null); // 'notes' | 'reference' | null
   const [sessionNotes, setSessionNotes] = useState('');
   const [reflectionWhatLearned, setReflectionWhatLearned] = useState('');
-  const [canExplainWithoutNotes, setCanExplainWithoutNotes] = useState('yes'); // 'yes' | 'partly' | 'no'
+  const [canExplainWithoutNotes, setCanExplainWithoutNotes] = useState(null); // 'yes' | 'partly' | 'no'
   const [reflectionDifficulty, setReflectionDifficulty] = useState('medium'); // 'easy' | 'medium' | 'hard'
   const [currentTimeLeft, setCurrentTimeLeft] = useState(timeLeftSeconds);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -336,10 +336,12 @@ const FocusSpace = ({
     ? Math.min(Date.now() - sessionStartTime, currentSegmentMaxMs)
     : 0;
   const totalElapsedMs = Math.min(maxSessionMs, (elapsedMs || 0) + currentSegmentElapsed);
-  const minutesSpent = Math.max(1, Math.min(targetMinutes || 25, Math.round(totalElapsedMs / 60000)));
+  const secondsSpent = Math.max(0, Math.floor(totalElapsedMs / 1000));
+  const minutesSpent = secondsSpent / 60;
+  const canRecord = Boolean(canExplainWithoutNotes && secondsSpent > 0 && !isSubmitting);
 
   const handleCommit = useCallback(() => {
-    if (isSubmitting) return;
+    if (!canRecord) return;
     setIsSubmitting(true);
     onCommitEvidence && onCommitEvidence({
       notes: reflectionWhatLearned.trim() || sessionNotes.trim() || '',
@@ -347,7 +349,7 @@ const FocusSpace = ({
       explainWithoutNotes: canExplainWithoutNotes,
       durationMinutes: minutesSpent
     });
-  }, [isSubmitting, onCommitEvidence, reflectionWhatLearned, sessionNotes, reflectionDifficulty, canExplainWithoutNotes, minutesSpent]);
+  }, [canRecord, onCommitEvidence, reflectionWhatLearned, sessionNotes, reflectionDifficulty, canExplainWithoutNotes, minutesSpent]);
 
   // ── KEYBOARD SHORTCUTS ──
   useEffect(() => {
@@ -683,7 +685,7 @@ const FocusSpace = ({
           {/* 1. WHAT YOU WORKED ON */}
           <div className="text-center space-y-1.5 pb-3 border-b border-slate-800">
             <span className="text-xs font-mono font-black uppercase tracking-widest text-emerald-400">
-              Session Concluded · {minutesSpent} Minutes{pomodoroCycle > 1 ? ` (${pomodoroCycle} Pomodoro Cycles)` : ''}
+              Session Concluded · {Math.floor(minutesSpent)}m {secondsSpent % 60}s{pomodoroCycle > 1 ? ` (${pomodoroCycle} Pomodoro Cycles)` : ''}
             </span>
             <h2 className="font-display font-black text-2xl sm:text-3xl text-white">
               {conceptName}
@@ -989,11 +991,11 @@ const FocusSpace = ({
             <button
               type="button"
               onClick={handleCommit}
-              disabled={isSubmitting}
+              disabled={!canRecord}
               className="px-6 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-display font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition-all flex items-center gap-2"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>{isSubmitting ? 'RECORDING EVIDENCE...' : 'RECORD EVIDENCE & RETURN'}</span>
+              <span>{isSubmitting ? 'RECORDING EVIDENCE...' : !secondsSpent ? 'NO STUDY TIME RECORDED' : !canExplainWithoutNotes ? 'SELECT RECALL TO RECORD EVIDENCE' : secondsSpent < 60 ? 'SAVE PARTIAL SESSION' : 'RECORD EVIDENCE & RETURN'}</span>
             </button>
           </div>
 
