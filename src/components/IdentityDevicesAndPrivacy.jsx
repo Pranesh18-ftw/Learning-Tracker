@@ -1,3 +1,4 @@
+import { isPhonePairingLocked } from '../shared/phoneBeta';
 import { syncLearning } from '../services/learningSync';
 import { getFirebaseAuth } from '../services/firebase';
 /**
@@ -25,6 +26,7 @@ import {
   CheckCircle2,
   X,
   Settings2,
+  Lock,
   Plus,
   ShieldAlert,
   RefreshCw,
@@ -337,6 +339,7 @@ const IdentityDevicesAndPrivacy = ({
   };
 
   const handleOpenPairing = async () => {
+    if (isPhonePairingLocked()) return;
     try {
       const apiResult = await startPairingSession();
       if (apiResult && apiResult.success) {
@@ -610,16 +613,32 @@ const IdentityDevicesAndPrivacy = ({
               <span className="hidden sm:inline">Refresh</span>
             </button>
 
-            <button
-              type="button"
-              onClick={handleOpenPairing}
-              className="px-3 py-1.5 rounded-xl border border-electric-300 dark:border-electric-700 bg-electric-50 dark:bg-electric-950/40 text-electric-700 dark:text-electric-300 hover:bg-electric-100 dark:hover:bg-electric-900/40 font-mono text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>{devices.length > 0 ? '+ Connect another phone' : 'Connect phone'}</span>
-            </button>
+            {!isPhonePairingLocked() && (
+              <button
+                type="button"
+                onClick={handleOpenPairing}
+                className="px-3 py-1.5 rounded-xl border border-electric-300 dark:border-electric-700 bg-electric-50 dark:bg-electric-950/40 text-electric-700 dark:text-electric-300 hover:bg-electric-100 dark:hover:bg-electric-900/40 font-mono text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{devices.length > 0 ? '+ Connect another phone' : 'Connect phone'}</span>
+              </button>
+            )}
           </div>
         </div>
+
+        {isPhonePairingLocked() && (
+          <section aria-label="Phone connections" className="rounded-2xl border border-slate-200 dark:border-slate-700 p-4">
+            <h3 className="flex flex-wrap items-center gap-2 font-semibold text-slate-900 dark:text-white">
+              <Lock aria-hidden="true" className="w-4 h-4" />
+              Phone connections
+              <span className="rounded-full bg-amber-100 text-amber-900 px-2 py-1 text-xs">Beta locked</span>
+            </h3>
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              New phone connections are closed during beta. You can study without a phone.
+              {devices.length > 0 && ' Existing phones still work. You can manage or disconnect them below.'}
+            </p>
+          </section>
+        )}
 
         {deviceSyncError && (
           <div className="text-[11px] font-mono text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3.5 py-2 rounded-xl border border-amber-200 dark:border-amber-800 flex items-center justify-between">
@@ -751,20 +770,22 @@ const IdentityDevicesAndPrivacy = ({
                     No phone connected
                   </span>
                   <span className="text-xs font-sans text-slate-500 dark:text-slate-400">
-                    Pair your Android companion to synchronize truthful focus metrics
+                    {isPhonePairingLocked() ? 'Your timer and learning history are available.' : 'Pair your Android companion to sync focus sessions.'}
                   </span>
                 </div>
               </div>
 
               <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleOpenPairing}
-                  className="px-3.5 py-2 rounded-xl bg-copper-600 hover:bg-copper-700 text-white font-sans text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
-                >
-                  <Smartphone className="w-3.5 h-3.5" />
-                  <span>Connect Phone</span>
-                </button>
+                {!isPhonePairingLocked() && (
+                  <button
+                    type="button"
+                    onClick={handleOpenPairing}
+                    className="px-3.5 py-2 rounded-xl bg-copper-600 hover:bg-copper-700 text-white font-sans text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Smartphone className="w-3.5 h-3.5" />
+                    <span>Connect Phone</span>
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -772,31 +793,32 @@ const IdentityDevicesAndPrivacy = ({
         </div>
 
         {/* Android Companion Download (Part B) */}
-        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-copper-500/10 text-copper-600 dark:text-copper-400 flex items-center justify-center">
-              <Smartphone className="w-5 h-5" />
+        {!isPhonePairingLocked() && (
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-copper-500/10 text-copper-600 dark:text-copper-400 flex items-center justify-center">
+                <Smartphone className="w-5 h-5" />
+              </div>
+              <div>
+                <span className="text-xs font-mono font-bold text-slate-900 dark:text-white block">
+                  Learning Tracker Companion
+                </span>
+                <span className="text-xs font-sans text-slate-500 dark:text-slate-400">
+                  Android application · Version 1.0.1
+                </span>
+              </div>
             </div>
-            <div>
-              <span className="text-xs font-mono font-bold text-slate-900 dark:text-white block">
-                Learning Tracker Companion
-              </span>
-              <span className="text-xs font-sans text-slate-500 dark:text-slate-400">
-                Android application · Version 1.0.1
-              </span>
-            </div>
+            <a
+              href="https://github.com/Pranesh18-ftw/Learning-Tracker/releases/download/companion-v1.0.1/learningtracker-companion-v1.0.1.apk"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3.5 py-2 rounded-xl bg-copper-600 hover:bg-copper-700 text-white font-sans text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download for Android</span>
+            </a>
           </div>
-          <a
-            href="https://github.com/Pranesh18-ftw/Learning-Tracker/releases/download/companion-v1.0.1/learningtracker-companion-v1.0.1.apk"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="px-3.5 py-2 rounded-xl bg-copper-600 hover:bg-copper-700 text-white font-sans text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Download for Android</span>
-          </a>
-        </div>
-
+        )}
         {/* Focus Integrity Toggle (Prompt #27) */}
         <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
@@ -1028,7 +1050,7 @@ const IdentityDevicesAndPrivacy = ({
       </div>
 
       {/* ── PAIR PHONE MODAL (Feature 2: Pac-Man Pairing Station) ── */}
-      {showPairingModal && (
+      {!isPhonePairingLocked() && showPairingModal && (
         <div
           className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 anim-fade-in"
           role="dialog"

@@ -393,7 +393,7 @@ describe('Focus Integrity Companion Subsystem', () => {
       expect(container.textContent).not.toContain('Focus Score');
     });
 
-    test('IdentityDevicesAndPrivacy shows pairing code generation and app classification manager', async () => {
+    test('IdentityDevicesAndPrivacy shows closed beta and keeps the app classification manager', async () => {
       await act(async () => {
         root.render(
           <IdentityDevicesAndPrivacy
@@ -407,7 +407,8 @@ describe('Focus Integrity Companion Subsystem', () => {
       expect(container.textContent).toContain('Phone App Classifications');
       expect(container.textContent).toContain('Google Chrome');
       expect(container.textContent).toContain('Instagram');
-      expect(container.textContent).toMatch(/Connect [Pp]hone|Pair Phone/);
+      expect(container.textContent).toContain('Beta locked');
+      expect(container.textContent).not.toMatch(/Connect [Pp]hone|Pair Phone/);
     });
   });
 

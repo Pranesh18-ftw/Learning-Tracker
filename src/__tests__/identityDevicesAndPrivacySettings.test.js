@@ -1,3 +1,4 @@
+import * as phoneBeta from '../shared/phoneBeta';
 /**
  * identityDevicesAndPrivacySettings.test.js
  *
@@ -36,6 +37,14 @@ describe('IdentityDevicesAndPrivacy — Server Device Synchronization & Settings
   let revokePairedDeviceSpy = null;
   let startPairingSessionSpy = null;
 
+  test('closed beta explains the lock and exposes no pairing or download actions', async () => {
+    await act(async () => { root.render(<IdentityDevicesAndPrivacy />); });
+    expect(container.textContent).toContain('Beta locked');
+    expect(container.textContent).not.toMatch(/connect (another )?phone|download for android/i);
+    expect(container.querySelector('a[href$=".apk"]')).toBeNull();
+    expect(startPairingSessionSpy).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
     localStorage.clear();
     unpairCompanionDevice();
@@ -58,6 +67,7 @@ describe('IdentityDevicesAndPrivacy — Server Device Synchronization & Settings
   });
 
   afterEach(() => {
+    phoneBeta.isPhonePairingLocked.mockRestore?.();
     if (listPairedDevicesSpy) listPairedDevicesSpy.mockRestore();
     if (revokePairedDeviceSpy) revokePairedDeviceSpy.mockRestore();
     if (startPairingSessionSpy) startPairingSessionSpy.mockRestore();
@@ -290,6 +300,7 @@ describe('IdentityDevicesAndPrivacy — Server Device Synchronization & Settings
   });
 
   test('a failed pairing request never displays an unregistered code', async () => {
+    jest.spyOn(phoneBeta, 'isPhonePairingLocked').mockReturnValue(false);
     listPairedDevicesSpy.mockResolvedValueOnce({ success: true, devices: [] });
     startPairingSessionSpy.mockResolvedValueOnce({ success: false });
     await act(async () => { root.render(<IdentityDevicesAndPrivacy />); });
@@ -299,6 +310,7 @@ describe('IdentityDevicesAndPrivacy — Server Device Synchronization & Settings
   });
 
   test('8. Pairing modal provides explicit "Check status" button that discovers device', async () => {
+    jest.spyOn(phoneBeta, 'isPhonePairingLocked').mockReturnValue(false);
     listPairedDevicesSpy.mockResolvedValueOnce({
       success: true,
       devices: []
@@ -575,6 +587,7 @@ describe('IdentityDevicesAndPrivacy — Server Device Synchronization & Settings
   });
 
   test('13. Android companion download action renders direct link to verified release v1.0.1 APK asset', async () => {
+    jest.spyOn(phoneBeta, 'isPhonePairingLocked').mockReturnValue(false);
     listPairedDevicesSpy.mockResolvedValueOnce({
       success: true,
       devices: []

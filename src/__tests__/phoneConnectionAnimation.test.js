@@ -1,3 +1,5 @@
+// Keep the underlying pairing protocol covered for reopening.
+jest.mock('../shared/phoneBeta', () => ({ isPhonePairingLocked: () => false }));
 /**
  * phoneConnectionAnimation.test.js
  *

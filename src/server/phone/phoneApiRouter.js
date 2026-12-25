@@ -1,3 +1,4 @@
+import { isPhonePairingLocked } from '../../shared/phoneBeta.js';
 /**
  * phoneApiRouter.js
  *
@@ -118,9 +119,15 @@ export async function handlePhoneApiRequest(event, injectedRepo = null) {
     };
   }
 
-  const repository = injectedRepo || getDefaultPhoneRepository();
   const path = normalizePath(event.path || event.rawUrl || '/');
   const method = (event.httpMethod || 'GET').toUpperCase();
+  if (isPhonePairingLocked() && (path === '/pair/start' || path === '/pair/complete')) {
+    return jsonResponse(403, {
+      success: false, code: 'PHONE_BETA_LOCKED',
+      error: 'New phone connections are closed during beta.'
+    });
+  }
+  const repository = injectedRepo || getDefaultPhoneRepository();
   const authHeader = event.headers?.authorization || event.headers?.Authorization;
 
   // 2. Health / Status Check
