@@ -44,6 +44,7 @@ import {
   reconcileSessionTelemetry
 } from './telemetryReconciliationService.js';
 import {
+  ID_PATTERN,
   validatePayloadSize,
   validateContentLengthHeader
 } from './phoneValidation.js';
@@ -196,6 +197,9 @@ export async function handlePhoneApiRequest(event, injectedRepo = null) {
   if (event.body) {
     try {
       body = typeof event.body === 'string' ? JSON.parse(event.body) : event.body;
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        return jsonResponse(400, { error: 'Expected a JSON object.', code: 'INVALID_JSON' });
+      }
     } catch (err) {
       return jsonResponse(400, { error: 'Invalid JSON request body.', code: 'INVALID_JSON' });
     }
@@ -236,6 +240,7 @@ export async function handlePhoneApiRequest(event, injectedRepo = null) {
     const deviceMatch = path.match(/^\/devices\/([^/]+)$/);
     if (method === 'DELETE' && deviceMatch) {
       const targetDeviceId = decodeURIComponent(deviceMatch[1]);
+      if (!ID_PATTERN.test(targetDeviceId)) return jsonResponse(400, { code: 'INVALID_ID' });
       const auth = await authenticateWebRequest(authHeader);
       if (!auth.authenticated) {
         return jsonResponse(auth.statusCode || 401, { error: auth.error, code: auth.code });
@@ -316,6 +321,7 @@ export async function handlePhoneApiRequest(event, injectedRepo = null) {
     const sessionEndMatch = path.match(/^\/focus-sessions\/([^/]+)\/end$/);
     if (method === 'POST' && sessionEndMatch) {
       const targetSessionId = decodeURIComponent(sessionEndMatch[1]);
+      if (!ID_PATTERN.test(targetSessionId)) return jsonResponse(400, { code: 'INVALID_ID' });
       const auth = await authenticateWebRequest(authHeader);
       if (!auth.authenticated) {
         return jsonResponse(auth.statusCode || 401, { error: auth.error, code: auth.code });
@@ -338,6 +344,7 @@ export async function handlePhoneApiRequest(event, injectedRepo = null) {
     const sessionStatusMatch = path.match(/^\/focus-sessions\/([^/]+)\/status$/);
     if (method === 'GET' && sessionStatusMatch) {
       const targetSessionId = decodeURIComponent(sessionStatusMatch[1]);
+      if (!ID_PATTERN.test(targetSessionId)) return jsonResponse(400, { code: 'INVALID_ID' });
       const deviceAuth = await authenticateDeviceRequest(authHeader, repository);
       let ownerUid = null;
       if (deviceAuth.authenticated) {
@@ -381,6 +388,7 @@ export async function handlePhoneApiRequest(event, injectedRepo = null) {
     const sessionTelemetryMatch = path.match(/^\/focus-sessions\/([^/]+)\/telemetry$/);
     if (method === 'GET' && sessionTelemetryMatch) {
       const targetSessionId = decodeURIComponent(sessionTelemetryMatch[1]);
+      if (!ID_PATTERN.test(targetSessionId)) return jsonResponse(400, { code: 'INVALID_ID' });
       const auth = await authenticateWebRequest(authHeader);
       if (!auth.authenticated) {
         return jsonResponse(auth.statusCode || 401, { error: auth.error, code: auth.code });
@@ -393,6 +401,7 @@ export async function handlePhoneApiRequest(event, injectedRepo = null) {
     const sessionTimelineMatch = path.match(/^\/focus-sessions\/([^/]+)\/timeline$/);
     if (sessionTimelineMatch) {
       const targetSessionId = decodeURIComponent(sessionTimelineMatch[1]);
+      if (!ID_PATTERN.test(targetSessionId)) return jsonResponse(400, { code: 'INVALID_ID' });
       let ownerUid = null;
       let deviceId = 'web_client';
       const deviceAuth = await authenticateDeviceRequest(authHeader, repository);
@@ -411,6 +420,10 @@ export async function handlePhoneApiRequest(event, injectedRepo = null) {
       }
 
       if (method === 'POST') {
+        const session = await repository.getFocusSession(targetSessionId);
+        if (!session || session.ownerUid !== ownerUid) {
+          return jsonResponse(404, { code: 'SESSION_NOT_FOUND' });
+        }
         const snapshotRecord = {
           sessionId: targetSessionId,
           ownerUid,
@@ -425,9 +438,7 @@ export async function handlePhoneApiRequest(event, injectedRepo = null) {
           isFinal: Boolean(body.isFinal)
         };
 
-        if (typeof repository.saveSessionTimeline === 'function') {
-          await repository.saveSessionTimeline(targetSessionId, snapshotRecord);
-        }
+        await repository.saveSessionTimeline(targetSessionId, snapshotRecord);
 
         return jsonResponse(200, {
           success: true,
@@ -503,7 +514,8 @@ export async function handlePhoneApiRequest(event, injectedRepo = null) {
       });
     }
 
-    console.error('Unhandled phone API server error:', err.message);
+    if (err instanceof URIError) return jsonResponse(400, { code: 'INVALID_ID' });
+    console.error('Unhandled phone API server error');
     return jsonResponse(500, {
       error: 'An internal server error occurred while processing the request.',
       code: 'INTERNAL_SERVER_ERROR'

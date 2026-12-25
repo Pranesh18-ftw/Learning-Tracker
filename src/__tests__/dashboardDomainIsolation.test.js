@@ -205,7 +205,7 @@ describe('NOW View (DashboardTasks) Domain Scoping & Isolation', () => {
     });
 
     // Must show conclusion card, NOT Electronics tasks
-    expect(container.textContent).toContain('You Have Concluded This Arc!');
+    expect(container.textContent).toContain('All tasks complete');
     expect(container.textContent).not.toContain('Derive RC time constant tau = R*C');
     expect(container.textContent).not.toContain('Generate 10 non-obvious combinatorial hypotheses');
   });
@@ -264,6 +264,53 @@ describe('NOW View (DashboardTasks) Domain Scoping & Isolation', () => {
     expect(container.textContent).not.toContain('Multimeter measurement validated RC time constant tau.');
   });
 
+  test('an overdue step wins over roadmap order after a stale plan entry', async () => {
+    let state;
+    function Harness() {
+      state = useRoadmap();
+      return <DashboardTasks />;
+    }
+    const subjects = JSON.parse(JSON.stringify(SAMPLE_MULTI_DOMAIN_SUBJECTS.slice(0, 1)));
+    subjects[0].phases[0].tasks[0].subtasks.push({ id: 'later', name: 'Overdue exercise' });
+    await act(async () => {
+      root.render(<RoadmapProvider initialSubjects={subjects}><Harness /></RoadmapProvider>);
+    });
+    await act(async () => {
+      state.setLearningPlan(['missing', 'later'].map(subtaskId => ({
+        id: 'plan-' + subtaskId, subjectId: 'subj-electronics', phaseId: 'phase-circuits',
+        taskId: 'task-capacitors', subtaskId, scheduledDate: '2020-01-01'
+      })));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Start with 5 min')).click();
+    });
+    expect(state.currentLearningContext.subtaskId).toEqual('later');
+    expect(state.focusSession.targetMinutes).toBe(5);
+  });
+
+  test('rescheduling leaves the task pending and offers a short start', async () => {
+    let state;
+    function Harness() {
+      state = useRoadmap();
+      return <DashboardTasks />;
+    }
+    await act(async () => {
+      root.render(<RoadmapProvider initialSubjects={SAMPLE_MULTI_DOMAIN_SUBJECTS.slice(0, 1)}>
+        <Harness />
+      </RoadmapProvider>);
+    });
+    const click = label => act(async () => {
+      Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes(label)).click();
+    });
+    await click('Reschedule');
+    await click('Confirm Reschedule');
+    expect(state.learningPlan).toHaveLength(1);
+    expect(container.textContent).toContain('Next up on');
+    await click('Start 5 minutes now');
+    expect(state.focusSession.targetMinutes).toBe(5);
+    expect(state.subjects[0].phases[0].tasks[0].subtasks[0].completed).toBe(false);
+  });
+
   test('Changes in timing in Identity take effect immediately in NOW (DashboardTasks)', async () => {
     // 1. Initial Identity setting: user declared 50 minutes weekday capacity
     saveIdentity({
@@ -291,12 +338,12 @@ describe('NOW View (DashboardTasks) Domain Scoping & Isolation', () => {
     });
 
     // Verify NOW displays the 50 Min duration from Identity
-    expect(container.textContent).toContain('50 Min Focused Take');
-    expect(container.textContent).toContain('START 50 MIN TAKE');
+    expect(container.querySelector('#study-title')).toBeTruthy();
+    expect(container.textContent).toContain('Start 50 min session');
 
-    // 2. User clicks "START 50 MIN TAKE" in NOW
+    // 2. User clicks "Start 50 min session" in NOW
     const startBtn = Array.from(container.querySelectorAll('button')).find(b =>
-      b.textContent.includes('START') && b.textContent.includes('TAKE')
+      b.textContent.includes('Start 50 min session')
     );
     expect(startBtn).toBeTruthy();
 

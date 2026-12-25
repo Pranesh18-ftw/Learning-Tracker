@@ -44,6 +44,17 @@ describe('Phone Connection v1 — Stage 2A.1 Adversarial Security Suite', () => 
   const ALICE = { uid: 'usr_alice_audit', email: 'alice@audit.edu', token: 'tok_alice_aud' };
   const BOB = { uid: 'usr_bob_audit', email: 'bob@audit.edu', token: 'tok_bob_aud' };
 
+  test('only the focus session owner can save a timeline', async () => {
+    await repo.saveFocusSession({ sessionId: 'session_001', ownerUid: ALICE.uid });
+    const write = token => handlePhoneApiRequest({
+      httpMethod: 'POST', path: '/api/v1/phone/focus-sessions/session_001/timeline',
+      headers: { authorization: 'Bearer ' + token }, body: '{}'
+    }, repo);
+    expect((await write(BOB.token)).statusCode).toBe(404);
+    expect(await repo.getSessionTimeline('session_001')).toBeFalsy();
+    expect((await write(ALICE.token)).statusCode).toBe(200);
+  });
+
   beforeEach(() => {
     repo = createInMemoryPhoneRepository();
     setTokenVerifierForTest(async (token) => {

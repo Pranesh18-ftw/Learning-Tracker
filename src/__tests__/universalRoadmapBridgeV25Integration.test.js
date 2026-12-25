@@ -451,8 +451,8 @@ describe('UNIVERSAL AI ROADMAP BRIDGE v2.5 — FIELD INTELLIGENCE UX & EXECUTION
       );
     });
 
-    // Unfold Daily Mission Structure
-    const unfoldBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Unfold Daily Mission Structure'));
+    // Study guide
+    const unfoldBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Study guide'));
     expect(unfoldBtn).toBeTruthy();
     act(() => {
       unfoldBtn.click();
@@ -514,7 +514,7 @@ describe('UNIVERSAL AI ROADMAP BRIDGE v2.5 — FIELD INTELLIGENCE UX & EXECUTION
       );
     });
 
-    const unfoldBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Unfold Daily Mission Structure'));
+    const unfoldBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Study guide'));
     expect(unfoldBtn).toBeTruthy();
     act(() => {
       unfoldBtn.click();

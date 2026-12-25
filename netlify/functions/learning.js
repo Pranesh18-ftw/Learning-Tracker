@@ -32,7 +32,13 @@ export async function handler(event) {
     }
     if (event.httpMethod !== 'POST') return reply(405, {});
     if (Buffer.byteLength(event.body || '') > 900000) return reply(413, { error: 'Learning history exceeds the sync limit. Export locally.' });
-    const { revision, snapshot } = JSON.parse(event.body);
+    let payload;
+    try {
+      payload = JSON.parse(event.body);
+    } catch {
+      return reply(400, { error: 'Invalid JSON.' });
+    }
+    const { revision, snapshot } = payload || {};
     if (!Number.isSafeInteger(revision) || revision < 0 || (snapshot !== null && !validSnapshot(snapshot))) return reply(400, {});
     return await db.runTransaction(async tx => {
       const current = (await tx.get(ref)).data();

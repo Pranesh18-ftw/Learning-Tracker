@@ -2001,13 +2001,13 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
   };
 
   // Next subtask queries
-  const getNextSubtask = () => {
+  const getNextSubtask = (skip) => {
     for (const subject of subjects) {
       for (const phase of subject.phases || []) {
         for (const task of phase.tasks || []) {
           if (task.subtasks && task.subtasks.length > 0) {
             for (const subtask of task.subtasks) {
-              if (!subtask.completed) {
+              if (!subtask.completed && !skip?.(subject.id, phase.id, task.id, subtask.id || subtask.name)) {
                 return {
                   id: subtask.id || subtask.name,
                   subtaskId: subtask.id || subtask.name,
@@ -2034,7 +2034,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
                 };
               }
             }
-          } else if (!task.completed) {
+          } else if (!task.completed && !skip?.(subject.id, phase.id, task.id, null)) {
             return {
               id: task.id,
               subtaskId: null,
@@ -2066,7 +2066,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
     return null;
   };
 
-  const getNextSubtaskForSubject = (subjectId) => {
+  const getNextSubtaskForSubject = (subjectId, skip) => {
     const subject = subjects.find(s => s.id === subjectId);
     if (!subject) return null;
 
@@ -2074,7 +2074,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
       for (const task of phase.tasks || []) {
         if (task.subtasks && task.subtasks.length > 0) {
           for (const subtask of task.subtasks) {
-            if (!subtask.completed) {
+            if (!subtask.completed && !skip?.(subject.id, phase.id, task.id, subtask.id || subtask.name)) {
               return {
                 id: subtask.id || subtask.name,
                 subtaskId: subtask.id || subtask.name,
@@ -2101,7 +2101,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
               };
             }
           }
-        } else if (!task.completed) {
+        } else if (!task.completed && !skip?.(subject.id, phase.id, task.id, null)) {
           return {
             id: task.id,
             subtaskId: null,

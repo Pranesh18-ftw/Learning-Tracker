@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRoadmap } from '../context/RoadmapContext';
-import { getLocalDateKey, addDaysToDateKey } from '../utils/dateUtils';
+import { parseLocalDateKey, getLocalDateKey, addDaysToDateKey } from '../utils/dateUtils';
 import { CURATED_ROADMAPS } from '../data/curatedRoadmaps';
 import LearningVisual from './LearningVisual';
 import VisualGuidedPath from './VisualGuidedPath';
@@ -13,30 +13,6 @@ import { updateTrajectoryDestination } from '../utils/trajectoryResolver';
 import { loadIdentity } from '../utils/identityRealityResolver';
 import { Play, CheckCircle2, RotateCcw, Clock, BookOpen, Trophy, Compass, X, Layers } from 'lucide-react';
 
-const GENERAL_PUNCTUATION = [
-  "Deliberate practice turns hidden assumptions into transparent mechanics.",
-  "Deep synthesis happens one authentic iteration at a time.",
-  "Clarity is built through patient deconstruction and testing.",
-  "Back at the workbench. Ready for the next breakthrough?",
-  "First principles yield what conventional patterns miss."
-];
-
-const ELECTRONICS_PUNCTUATION = [
-  "The electrons were not consulted, but they complied anyway.",
-  "Kirchhoff is nodding approvingly at your circuit.",
-  "That minus sign had other plans, but you caught it.",
-  "Back at the bench. Ready for the next derivation?",
-  "Ohm's law does not accept excuses, only deliberate practice."
-];
-
-/**
- * DashboardTasks — V4 Truthful & Tactile Polish
- * Truthful to the underlying learning model:
- * - Visual object matches the current task (Capacitors -> real RC charging, Resistors -> Ohm's law, etc.)
- * - Zero fake simulation when no authentic model exists (collapses cleanly to single-column)
- * - Honest progress language ("completed" / "proven", never manufactured "mastered")
- * - Connected sequential guided path
- */
 const DashboardTasks = () => {
   const navigate = useNavigate();
   const {
@@ -202,6 +178,16 @@ const DashboardTasks = () => {
     [defaultDurationMinutes]
   );
 
+  const today = getLocalDateKey();
+  const tomorrow = addDaysToDateKey(today, 1);
+  const validPostpone = /^\d{4}-\d{2}-\d{2}$/.test(postponeDate) &&
+    postponeDate >= tomorrow && Boolean(parseLocalDateKey(postponeDate));
+  const scheduled = useMemo(() => (learningPlan || [])
+    .filter(entry => parseLocalDateKey(entry.scheduledDate) && (!selectedSubjectId || entry.subjectId === selectedSubjectId))
+    .sort((a, b) => String(a.scheduledDate).localeCompare(String(b.scheduledDate)))
+    .map(entry => ({ entry, task: findTaskDetailsFromLearningPlan(entry, subjects) }))
+    .filter(item => item.task), [learningPlan, selectedSubjectId, findTaskDetailsFromLearningPlan, subjects]);
+
   // Synchronize next task
   useEffect(() => {
     // 1. Check if canonical currentLearningContext is selected for active domain (or globally)
@@ -281,21 +267,16 @@ const DashboardTasks = () => {
       selectLearningContext(null);
     }
 
-    const today = getLocalDateKey();
-    const todayLearningTask = learningPlan?.find(task =>
-      task.scheduledDate === today &&
-      (!selectedSubjectId || task.subjectId === selectedSubjectId)
-    );
-
-    if (todayLearningTask) {
-      const taskDetails = findTaskDetailsFromLearningPlan(todayLearningTask, subjects);
-      if (taskDetails) {
-        setNextTask(taskDetails);
-        return;
-      }
+    const due = scheduled.find(({ entry }) => entry.scheduledDate <= today);
+    if (due) {
+      setNextTask(due.task);
+      return;
     }
 
-    const task = selectedSubjectId ? getNextSubtaskForSubject(selectedSubjectId) : getNextSubtask();
+    const skip = (subjectId, phaseId, taskId, subtaskId) => scheduled.some(({ entry }) =>
+      entry.subjectId === subjectId && entry.phaseId === phaseId &&
+      entry.taskId === taskId && (entry.subtaskId || null) === subtaskId);
+    const task = selectedSubjectId ? getNextSubtaskForSubject(selectedSubjectId, skip) : getNextSubtask(skip);
     if (task) {
       setNextTask({
         ...task,
@@ -305,7 +286,7 @@ const DashboardTasks = () => {
     } else {
       setNextTask(null);
     }
-  }, [subjects, getNextSubtask, getNextSubtaskForSubject, selectedSubjectId, learningPlan, findTaskDetailsFromLearningPlan, defaultDurationMinutes, currentLearningContext, selectLearningContext]);
+  }, [scheduled, today, subjects, getNextSubtask, getNextSubtaskForSubject, selectedSubjectId, learningPlan, findTaskDetailsFromLearningPlan, defaultDurationMinutes, currentLearningContext, selectLearningContext]);
 
   // Unification Pass #19: Global Why Trace (Task -> Capability -> Trajectory)
   const whyTrace = useMemo(() => {
@@ -343,17 +324,6 @@ const DashboardTasks = () => {
     }
     return activeSubject.phases[0];
   }, [activeSubject, nextTask]);
-
-  const isElectronicsDomain = useMemo(() => {
-    const text = `${activeSubject?.name || ''} ${nextTask?.taskName || ''} ${nextTask?.name || ''}`.toLowerCase();
-    return /circuit|electron|embedded|ohm|kirchhoff|hardware|firmware|transistor|stm32|esp32/i.test(text);
-  }, [activeSubject, nextTask]);
-
-  // Random personality moment calibrated to subject domain
-  const punctuationQuote = useMemo(() => {
-    const pool = isElectronicsDomain ? ELECTRONICS_PUNCTUATION : GENERAL_PUNCTUATION;
-    return pool[Math.floor(Math.random() * pool.length)];
-  }, [isElectronicsDomain]);
 
   // Data-Driven Visual Object Resolution
   const resolvedVisual = useMemo(() => {
@@ -458,9 +428,9 @@ const DashboardTasks = () => {
   }, []);
 
   // Start Focus
-  const handleStartFocus = (taskToLaunch = nextTask) => {
+  const handleStartFocus = (taskToLaunch = nextTask, minutes) => {
     if (!taskToLaunch) return;
-    const taskMinutes = defaultDurationMinutes || taskToLaunch.time || 25;
+    const taskMinutes = minutes || defaultDurationMinutes || taskToLaunch.time || 25;
     const launchPayload = {
       ...taskToLaunch,
       time: taskMinutes
@@ -525,10 +495,12 @@ const DashboardTasks = () => {
   // Open Reflection Modal
   const handleOpenReflection = (task = selectedTask || nextTask) => {
     setSelectedTask(task);
+    setReflectionNotes('');
+    setReflectionDifficulty('medium');
     handlePauseFocus();
     const totalElapsedMs = elapsedMsRef.current + (sessionStartTimeRef.current ? Date.now() - sessionStartTimeRef.current : 0);
     const calculatedMins = Math.floor(totalElapsedMs / 60000) || '';
-    setReflectionMinutes(calculatedMins);
+    setReflectionMinutes(workflowState === 'focus' ? calculatedMins : '');
     setWorkflowState('reflection');
   };
 
@@ -607,10 +579,6 @@ const DashboardTasks = () => {
     if (timerIntervalRef.current) clearInterval(timerIntervalRef.current);
     setIsTimerRunning(false);
 
-    setTimeout(() => {
-      const next = selectedSubjectId ? getNextSubtaskForSubject(selectedSubjectId) : getNextSubtask();
-      setNextTask(next);
-    }, 120);
   };
 
   // Direct / Quick Finish Take (Retains original fast-completion capability without forcing timer modal)
@@ -669,17 +637,13 @@ const DashboardTasks = () => {
       );
     }
 
-    setTimeout(() => {
-      const next = selectedSubjectId ? getNextSubtaskForSubject(selectedSubjectId) : getNextSubtask();
-      setNextTask(next);
-    }, 100);
   };
 
   // Dedicated Undo Handler that immediately resurrects the undone subtask as nextTask
   const handleUndo = () => {
     const actionToUndo = lastAction;
     undoLastAction();
-    if (actionToUndo?.partial) return;
+    if (actionToUndo?.partial || actionToUndo?.review) return;
     if (actionToUndo?.taskDetails) {
       const restoredSubtaskId =
         actionToUndo.subtaskId ||
@@ -695,11 +659,7 @@ const DashboardTasks = () => {
         time: actionToUndo.taskDetails.time || defaultDurationMinutes,
         isLearningPlanTask: Boolean(actionToUndo.learningPlanEntry)
       });
-    } else {
-      setTimeout(() => {
-        const next = selectedSubjectId ? getNextSubtaskForSubject(selectedSubjectId) : getNextSubtask();
-        setNextTask(next);
-      }, 50);
+
     }
   };
 
@@ -746,7 +706,7 @@ const DashboardTasks = () => {
   };
 
   const handleConfirmPostpone = () => {
-    if (!selectedTask || !postponeDate) return;
+    if (!selectedTask || !validPostpone) return;
 
     const newLearningPlanEntry = {
       id: `plan-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -758,20 +718,20 @@ const DashboardTasks = () => {
     };
 
     setLearningPlan(prev => {
-      const filtered = selectedTask.learningPlanEntryId
-        ? (prev || []).filter(e => e.id !== selectedTask.learningPlanEntryId)
-        : (prev || []);
-      return [...filtered, newLearningPlanEntry];
+      const matches = e => e.subjectId === selectedTask.subjectId &&
+        e.phaseId === selectedTask.phaseId && e.taskId === selectedTask.taskId &&
+        (e.subtaskId || null) === (selectedTask.subtaskId || null);
+      const existing = (prev || []).find(matches);
+      return [...(prev || []).filter(e => !matches(e)), {
+        ...newLearningPlanEntry, ...existing, scheduledDate: postponeDate
+      }];
     });
 
     setWorkflowState('idle');
     setSelectedTask(null);
+    selectLearningContext?.(null);
     setPostponeDate('');
 
-    setTimeout(() => {
-      const next = selectedSubjectId ? getNextSubtaskForSubject(selectedSubjectId) : getNextSubtask();
-      setNextTask(next);
-    }, 120);
   };
 
   // Switch active task to frame clicked on path
@@ -925,23 +885,23 @@ const DashboardTasks = () => {
           <div className="text-center space-y-1">
             <span className="text-3xl" aria-hidden="true">🎉</span>
             <h3 id="reflection-dialog-title" className="font-display font-black text-2xl text-slate-900 dark:text-white">
-              Take Concluded!
+              Log completed work
             </h3>
             <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400">
-              {reflectionMinutes ? reflectionMinutes + ' Minutes of Deep Practice Completed' : 'Enter your actual study time'}
+              {reflectionMinutes ? reflectionMinutes + ' minutes studied' : 'Enter your actual study time'}
             </p>
           </div>
 
           <div className="space-y-4">
             <div>
               <label htmlFor="reflection-notes-input" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                What did you actually prove or derive from memory?
+                What can you explain or do from memory?
               </label>
               <textarea
                 id="reflection-notes-input"
                 value={reflectionNotes}
                 onChange={(e) => setReflectionNotes(e.target.value)}
-                placeholder="Derived governing relationship without consulting reference materials."
+                placeholder="Describe one result or an example you can reproduce."
                 rows={3}
                 className="w-full bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-3 text-sm font-sans focus:outline-none focus:border-emerald-500"
               />
@@ -964,7 +924,7 @@ const DashboardTasks = () => {
 
               <div>
                 <label htmlFor="reflection-difficulty-select" className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Resistance Level
+                  Difficulty
                 </label>
                 <select
                   id="reflection-difficulty-select"
@@ -974,7 +934,7 @@ const DashboardTasks = () => {
                 >
                   <option value="easy">Smooth Recall</option>
                   <option value="medium">Moderate Effort</option>
-                  <option value="hard">Breakthrough Insight</option>
+                  <option value="hard">Hard</option>
                 </select>
               </div>
             </div>
@@ -994,7 +954,7 @@ const DashboardTasks = () => {
                 onClick={handleCommitEvidence}
                 className="btn-tactile-emerald px-6 py-2.5 text-sm"
               >
-                Commit to Archive ➔
+                Save and mark complete
               </button>
             </div>
           </div>
@@ -1019,7 +979,7 @@ const DashboardTasks = () => {
             Reschedule Milestone
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Pick a new date for "{selectedTask.name}" on your learning path.
+            Pick a new date for "{selectedTask.name}".
           </p>
 
           <label htmlFor="postpone-date-input" className="sr-only">
@@ -1029,7 +989,7 @@ const DashboardTasks = () => {
             id="postpone-date-input"
             type="date"
             value={postponeDate}
-            min={getLocalDateKey()}
+            min={tomorrow}
             onChange={(e) => setPostponeDate(e.target.value)}
             className="w-full bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 dark:text-white"
           />
@@ -1044,6 +1004,7 @@ const DashboardTasks = () => {
             </button>
             <button
               type="button"
+              disabled={!validPostpone}
               onClick={handleConfirmPostpone}
               className="btn-tactile-electric px-5 py-2 text-xs"
             >
@@ -1061,7 +1022,7 @@ const DashboardTasks = () => {
   // RENDER: MAIN DASHBOARD V4 — TRUTHFUL, COLORFUL & ALIVE
   // =========================================================================
   return (
-    <div className="space-y-8 select-none py-2">
+    <div className="space-y-6 py-2">
 
       {/* ── COMPLETION REWARD BANNER ── */}
       {lastAction && (!selectedSubjectId || !lastAction.taskDetails?.subjectId || lastAction.taskDetails.subjectId === selectedSubjectId) && (
@@ -1072,12 +1033,12 @@ const DashboardTasks = () => {
             </div>
             <div>
               <div className="font-display font-bold text-sm text-white">
-                {lastAction.partial ? 'Partial session saved' : lastAction.taskDetails?.name
+                {lastAction.partial ? 'Partial session saved' : lastAction.review ? 'Review saved' : lastAction.taskDetails?.name
                   ? `Milestone Completed: “${lastAction.taskDetails.name}”`
-                  : 'Milestone Completed! Take logged to permanent archive.'}
+                  : 'Study session saved.'}
               </div>
               <div className="text-xs font-medium text-emerald-300">
-                {lastAction.partial ? 'Your task remains open.' : punctuationQuote}
+                {lastAction.partial ? 'Your task remains open.' : lastAction.review ? 'Recall recorded separately from task completion.' : 'Saved to your learning history.'}
               </div>
             </div>
           </div>
@@ -1087,10 +1048,10 @@ const DashboardTasks = () => {
               type="button"
               onClick={handleUndo}
               className="btn-tactile-coral px-4 py-2 text-xs flex items-center gap-1.5 shadow-sm rounded-full"
-              title={lastAction.partial ? 'Undo partial session' : 'Undo this completion and restore milestone'}
+              title={lastAction.review ? 'Undo review' : lastAction.partial ? 'Undo partial session' : 'Undo this completion and restore milestone'}
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span>Undo Take</span>
+              <span>Undo</span>
             </button>
 
             <button
@@ -1110,93 +1071,63 @@ const DashboardTasks = () => {
         </div>
       )}
 
-      {/* ── ADAPTIVE LEARNING INTERVENTION (Prompt #40 NOW Surface) ── */}
-      {adaptiveState?.recommendations?.filter(r => r.surface === 'NOW' && (!selectedSubjectId || !r.subjectId || r.subjectId === selectedSubjectId)).map(rec => (
-        <AdaptiveInterventionCard
-          key={rec.id}
-          recommendation={rec}
-          onAccept={acceptRecommendation}
-          onReject={rejectRecommendation}
-          onRevert={revertRecommendation}
-        />
-      ))}
-
       {nextTask ? (
         <div className="space-y-8">
 
-          {/* ══════════════════════════════════════════════════════════════
-             1. THE HERO CHALLENGE CARD (Truthful, Task-Aware Layout)
-             Adapts: 2-column split if visual exists, full-width if no visual
-             ══════════════════════════════════════════════════════════════ */}
-          <div className="tile-tactile p-6 sm:p-8 relative overflow-hidden">
-            <div className="glass-sheen-line" aria-hidden="true" />
-            <div className="glass-noise-material absolute inset-0 pointer-events-none rounded-[inherit]" aria-hidden="true" />
-            <div className={`grid grid-cols-1 ${hasVisual ? 'lg:grid-cols-12 gap-8 items-stretch' : 'gap-6'}`}>
-
-              {/* Left Column (5 cols): Rendered ONLY when authentic visual exists */}
+          <section aria-labelledby="study-title" className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-8 dark:bg-slate-900 dark:border-slate-700">
+            <div className={hasVisual ? "grid lg:grid-cols-5 gap-6 items-center" : ""}>
+              <div className="lg:col-span-3 min-w-0 space-y-4">
+                <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-teal-700 dark:text-teal-300">
+                  <span>Today's focus</span>
+                  {nextTask.subjectName && <span className="border-l border-current pl-2">{nextTask.subjectName}</span>}
+                </div>
+                <h1 id="study-title" className="text-2xl sm:text-4xl font-bold tracking-tight text-slate-950 dark:text-white break-words">
+                  {nextTask.name || nextTask.taskName}
+                </h1>
+                {nextTask.subtaskId && nextTask.taskName !== nextTask.name && (
+                  <p className="text-sm text-slate-500 dark:text-slate-300">{nextTask.taskName}</p>
+                )}
+                <p className="max-w-2xl leading-relaxed text-slate-700 dark:text-slate-200">{challengePrompt}</p>
+                <div className="flex flex-wrap gap-3 pt-2">
+                  <button onClick={() => handleStartFocus(nextTask)}
+                    className="flex grow sm:grow-0 justify-center gap-2 items-center rounded-xl bg-teal-700 hover:bg-teal-800 px-5 py-3 font-semibold text-white">
+                    <Play aria-hidden="true" className="w-4 h-4 fill-current" />
+                    Start {defaultDurationMinutes || nextTask.time} min session
+                  </button>
+                  <button onClick={() => handleStartFocus(nextTask, 5)}
+                    className="flex grow sm:grow-0 justify-center items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-600 px-4 py-3 font-semibold text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <Clock aria-hidden="true" className="w-4 h-4" />
+                    Start with 5 min
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-x-6 text-sm text-slate-600 dark:text-slate-300">
+                  <button className="py-2 hover:underline" onClick={() => handleOpenReflection(nextTask)}>Log completed work</button>
+                  <button className="py-2 hover:underline" onClick={() => handleOpenPostpone(nextTask)}>Reschedule</button>
+                </div>
+              </div>
               {hasVisual && (
-                <div className="lg:col-span-5 h-full min-h-[300px]">
-                  <LearningVisual
-                    visual={resolvedVisual}
-                    taskName={nextTask.taskName || ''}
-                    conceptName={nextTask.name || ''}
-                  />
+                <div className="lg:col-span-2 min-w-0">
+                  <LearningVisual visual={resolvedVisual} taskName={nextTask.taskName || ''} conceptName={nextTask.name || ''} />
                 </div>
               )}
-
-              {/* Right/Full Column: Challenge, Rationale & Tactile CTA */}
-              <div className={`${hasVisual ? 'lg:col-span-7' : 'max-w-3xl mx-auto w-full'} flex flex-col justify-between space-y-5`}>
-
-                <div className="space-y-4">
-                  {/* Status & Session Badge (Warm Glassmorphism) */}
-                  <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="glass-pill-warm bg-amber-500/15 dark:bg-amber-500/20 border border-amber-500/30 dark:border-amber-400/40 text-amber-800 dark:text-amber-300 font-extrabold text-xs uppercase px-3.5 py-1.5 rounded-full flex items-center gap-1.5 shadow-[0_2px_12px_rgba(245,158,11,0.15)] dark:shadow-[0_2px_12px_rgba(245,158,11,0.25)]">
-                      <Play className="w-3.5 h-3.5 fill-current" />
-                      Today's Focus
-                    </span>
-
-                    <span className="glass-pill-warm text-slate-700 dark:text-slate-200 font-bold text-xs px-3.5 py-1.5 rounded-full border border-black/10 dark:border-white/15 flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 opacity-60" />
-                      {nextTask.time || defaultDurationMinutes} Min Focused Take
-                    </span>
-
-                    {nextTask.subjectName && (
-                      <span className="glass-pill-warm text-sky-700 dark:text-sky-300 font-semibold text-xs px-3.5 py-1.5 rounded-full border border-sky-500/25 dark:border-sky-400/30">
-                        {nextTask.subjectName}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Task Subtitle */}
-                  <div className="text-xs font-mono font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300/80">
-                    {nextTask.taskName || 'Concept Take'}
-                  </div>
-
-                  {/* Punchy, Clear Question */}
-                  <h1 className="font-display font-black text-2xl sm:text-3xl lg:text-4xl text-slate-900 dark:text-white leading-tight tracking-tight drop-shadow-sm">
-                    {nextTask.subtaskId ? nextTask.name : (nextTask.taskName || nextTask.name)}
-                  </h1>
-
-                  {/* Unpretentious Educational Rationale */}
-                  <p className="font-sans text-sm sm:text-base text-slate-700 dark:text-slate-200/90 leading-relaxed font-normal">
-                    {challengePrompt}
-                  </p>
-
+            </div>
+            <div className="mt-5 space-y-3 border-t border-slate-200 dark:border-slate-700 pt-4">
                   {/* Proof Criteria (Conditional & Authentic) */}
                   {proofCriteria && proofCriteria.length > 0 && (
                     <div className="pt-1">
                       <button
+                        aria-expanded={showCriteria}
                         onClick={() => setShowCriteria(!showCriteria)}
                         className="text-xs font-bold text-electric-600 dark:text-electric-400 hover:underline flex items-center gap-1"
                       >
-                        <span>{showCriteria ? 'Hide Retrieval Criteria ▴' : 'Unfold What You Will Prove ▾'}</span>
+                        <span>{showCriteria ? 'Hide checklist ▴' : 'Check your understanding ▾'}</span>
                       </button>
 
                       {showCriteria && (
                         <div className="mt-3 p-4 glass-panel-warm-interactive rounded-2xl text-xs font-medium text-slate-800 dark:text-slate-200 space-y-2 anim-pop">
                           <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                             <BookOpen className="w-4 h-4 text-electric-600" />
-                            Target Proof Checklist:
+                            Try without notes
                           </div>
                           {proofCriteria.map((criterion, idx) => (
                             <div key={idx} className="flex items-start gap-2">
@@ -1214,6 +1145,7 @@ const DashboardTasks = () => {
                     <div className="pt-1">
                       <button
                         type="button"
+                        aria-expanded={showWhy}
                         onClick={() => setShowWhy(!showWhy)}
                         className="text-xs font-mono font-bold text-violet-600 dark:text-violet-400 hover:underline flex items-center gap-1.5"
                       >
@@ -1243,11 +1175,12 @@ const DashboardTasks = () => {
                     <div className="pt-1">
                       <button
                         type="button"
+                        aria-expanded={showMissionBrief}
                         onClick={() => setShowMissionBrief(!showMissionBrief)}
                         className="text-xs font-mono font-bold text-electric-600 dark:text-electric-400 hover:underline flex items-center gap-1.5"
                       >
                         <Layers className="w-3.5 h-3.5" />
-                        <span>{showMissionBrief ? 'Hide Daily Mission Brief ▴' : 'Unfold Daily Mission Structure ▾'}</span>
+                        <span>{showMissionBrief ? 'Hide study guide ▴' : 'Study guide ▾'}</span>
                       </button>
 
                       {showMissionBrief && (
@@ -1365,7 +1298,7 @@ const DashboardTasks = () => {
                   {/* Cross-Screen Open in Context Strip (Prompt #20) */}
                   <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
                     <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 block mb-1">
-                      Explore in Context:
+                      Related material
                     </span>
                     <OpenInContextLinks
                       item={{
@@ -1377,52 +1310,10 @@ const DashboardTasks = () => {
                       compact={true}
                     />
                   </div>
-                </div>
 
-                {/* Big Chunky Primary Button & Subordinate Secondary Controls */}
-                <div className="pt-3 flex flex-wrap items-center gap-3 sm:gap-4">
-                  <button
-                    onClick={() => handleStartFocus(nextTask)}
-                    className="btn-tactile-coral py-3.5 px-7 text-sm sm:text-base shadow-xl flex items-center justify-center gap-2.5 w-full sm:w-auto"
-                  >
-                    <Play className="w-5 h-5 fill-current" />
-                    <span>START {nextTask.time || defaultDurationMinutes} MIN TAKE</span>
-                  </button>
-
-                  <button
-                    onClick={() => handleQuickComplete(nextTask)}
-                    className="btn-tactile-emerald py-3.5 px-6 text-sm shadow-md flex items-center justify-center gap-2 w-full sm:w-auto"
-                    title="Directly mark this take complete without timer"
-                  >
-                    <CheckCircle2 className="w-4 h-4 stroke-[2.5]" />
-                    <span>FINISH TAKE</span>
-                  </button>
-
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => handleOpenReflection(nextTask)}
-                      className="btn-tactile-ghost px-4 py-2.5 text-xs flex items-center gap-1.5"
-                    >
-                      <span>📝</span>
-                      <span>Note</span>
-                    </button>
-                    <button
-                      onClick={() => handleOpenPostpone(nextTask)}
-                      className="btn-tactile-ghost px-4 py-2.5 text-xs flex items-center gap-1.5"
-                    >
-                      <span>📅</span>
-                      <span>Postpone</span>
-                    </button>
-                  </div>
-                </div>
-
-              </div>
             </div>
-          </div>
+          </section>
 
-          {/* ══════════════════════════════════════════════════════════════
-             2. THE VISUAL GUIDED PATH (Connected Sequential Trail)
-             ══════════════════════════════════════════════════════════════ */}
           <VisualGuidedPath
             frames={guidedFrames}
             activeFrameId={nextTask.id}
@@ -1456,12 +1347,20 @@ const DashboardTasks = () => {
               </div>
 
               <div className="font-bold text-xs glass-pill-warm px-4 py-2 rounded-xl border border-white/15 shadow-xs shrink-0 text-slate-700 dark:text-slate-200">
-                {relevantSessions.length} {selectedSubjectId ? `Sessions in ${activeSubject?.name || 'Domain'}` : 'Total Sessions in Personal Archive'}
+                {relevantSessions.length} {selectedSubjectId ? `Sessions in ${activeSubject?.name || 'Domain'}` : 'sessions'}
               </div>
             </div>
           )}
 
         </div>
+      ) : scheduled.length ? (
+        <section className="tile-tactile p-8 text-center space-y-4">
+          <h2 className="text-xl font-bold">Next up on {scheduled[0].entry.scheduledDate}</h2>
+          <p>{scheduled[0].task.name}</p>
+          <button className="btn-tactile-electric px-5 py-3" onClick={() => handleStartFocus(scheduled[0].task, 5)}>
+            Start 5 minutes now
+          </button>
+        </section>
       ) : (
         /* Empty / Concluded State */
         <div className="tile-tactile p-8 text-center max-w-xl mx-auto space-y-5">
@@ -1469,7 +1368,7 @@ const DashboardTasks = () => {
             🎉
           </div>
           <h2 className="font-display font-black text-2xl text-slate-900 dark:text-white">
-            {subjects && subjects.length > 0 ? "You Have Concluded This Arc!" : "Welcome to Learning Tracker"}
+            {subjects && subjects.length > 0 ? "All tasks complete" : "Welcome to Learning Tracker"}
           </h2>
           {/* Custom Track Generator CTA */}
           <div className="p-4 sm:p-5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-4 text-left">
@@ -1479,7 +1378,7 @@ const DashboardTasks = () => {
                 <span>Build or Import Custom Study Roadmap</span>
               </div>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-                Generate a structured, milestone-driven curriculum for any skill, craft, or engineering discipline.
+                Choose a topic and add the first task you want to practice.
               </p>
             </div>
             <button
@@ -1489,13 +1388,13 @@ const DashboardTasks = () => {
               className="btn-tactile-electric px-4 py-2.5 text-xs sm:text-sm font-bold shrink-0 flex items-center gap-2 shadow-xs cursor-pointer"
             >
               <Compass className="w-4 h-4 text-white" />
-              <span>Open Roadmap Architect</span>
+              <span>Open roadmap</span>
             </button>
           </div>
 
           <div className="space-y-3 pt-2 text-left">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Or mount a curated foundational path:
+              Or choose a starting point
             </div>
             {CURATED_ROADMAPS.map((c) => (
               <div
@@ -1518,10 +1417,16 @@ const DashboardTasks = () => {
         </div>
       )}
 
-      {/* Subtle Personality Footer */}
-      <footer className="pt-4 text-center font-semibold text-xs text-slate-400">
-        Learning Tracker · First-Principles Learning with Tactile Clarity
-      </footer>
+      {adaptiveState?.recommendations?.filter(r => r.surface === 'NOW' && (!selectedSubjectId || !r.subjectId || r.subjectId === selectedSubjectId)).map(rec => (
+        <AdaptiveInterventionCard
+          key={rec.id}
+          recommendation={rec}
+          onAccept={acceptRecommendation}
+          onReject={rejectRecommendation}
+          onRevert={revertRecommendation}
+        />
+      ))}
+
     </div>
   );
 };
