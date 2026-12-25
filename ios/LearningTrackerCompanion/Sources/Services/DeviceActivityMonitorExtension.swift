@@ -21,8 +21,8 @@ class FocusDeviceActivityMonitor: DeviceActivityMonitor {
         saveSessionEvent(type: "INTERVAL_END", timestamp: Date())
     }
 
-    override func eventDidReachThreshold(for event: DeviceActivityEvent.Name, activity: DeviceActivityName) {
-        super.eventDidReachThreshold(for: event, activity: activity)
+    override func eventDidReachThreshold(_ event: DeviceActivityEvent.Name, activity: DeviceActivityName) {
+        super.eventDidReachThreshold(event, activity: activity)
         // Record distraction threshold breach (e.g. 1 min spent inside shielded app)
         incrementDistractionCount()
         saveSessionEvent(type: "THRESHOLD_BREACH", timestamp: Date())
