@@ -37,7 +37,7 @@ final class ScreenTimeMonitorService: ObservableObject {
 
     /// Checks active authorization status
     func checkAuthorizationStatus() async {
-        let status = AuthorizationCenter.shared.status
+        let status = AuthorizationCenter.shared.authorizationStatus
         self.isAuthorized = (status == .approved)
     }
 
