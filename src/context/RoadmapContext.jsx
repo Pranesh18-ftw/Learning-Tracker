@@ -958,6 +958,8 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
       durationMinutes: normalizedDuration,
       durationSeconds: Math.round(normalizedDuration * 60),
       ...(sessionData.partial && { partial: true }),
+      ...(typeof sessionData.activityFinished === 'boolean' && { activityFinished: sessionData.activityFinished }),
+      ...(typeof sessionData.resumePoint === 'string' && { resumePoint: sessionData.resumePoint.trim().slice(0, 180) }),
       // LOCAL calendar day bucket
       date: resolvedDate,
       type,
@@ -2691,7 +2693,10 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
 
       let completion = null;
       const partial = durationSeconds < 60;
-      if (!partial && targetSubtaskId) {
+      const review = Boolean(task.reviewOnly);
+      const finished = !partial && !review && reflectionData.activityFinished === true;
+      const practiceOnly = !finished && !partial && !review;
+      if (finished && targetSubtaskId) {
         completion = completeSubtask({
           subjectId: task.subjectId,
           phaseId: task.phaseId,
@@ -2702,7 +2707,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
           difficulty: reflectionData.difficulty || 'medium',
           explainWithoutNotes: reflectionData.explainWithoutNotes || null
         });
-      } else if (!partial) {
+      } else if (finished) {
         completion = completeTask({
           subjectId: task.subjectId,
           phaseId: task.phaseId,
@@ -2733,9 +2738,11 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
         subtaskId: targetSubtaskId,
         durationMinutes: durationNum,
         partial,
+        activityFinished: finished,
+        resumePoint: reflectionData.resumePoint,
         startedAt: sessionStartInstant,
         endedAt: new Date(focusSession.finishedAt || Date.now()),
-        type: 'focus',
+        type: review ? 'review' : 'focus',
         notes: reflectionData.notes || '',
         difficulty: reflectionData.difficulty || 'medium',
         explainWithoutNotes: reflectionData.explainWithoutNotes || null,
@@ -2752,8 +2759,8 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
           phaseId: task.phaseId,
           taskId: task.taskId,
           subtaskId: targetSubtaskId || null,
-          partial,
-          learningPlanEntry: partial ? null : learningPlan.find(e => e.id === task.learningPlanEntryId),
+          partial, review, practiceOnly,
+          learningPlanEntry: !finished ? null : learningPlan.find(e => e.id === task.learningPlanEntryId),
           taskDetails: task
         }
       );
@@ -2768,7 +2775,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
         explainWithoutNotes: reflectionData.explainWithoutNotes || null
       });
 
-      if (!partial && task.learningPlanEntryId) {
+      if (finished && task.learningPlanEntryId) {
         setLearningPlan(prev => (prev || []).filter(e => e.id !== task.learningPlanEntryId));
       }
 

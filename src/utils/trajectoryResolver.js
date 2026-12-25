@@ -1751,8 +1751,8 @@ export function resolvePlacementExpectations(roadmap = [], targetRole = null) {
   if (foundationEvidenceCount >= 1) {
     foundationsStatusKey = 'DEMONSTRATED';
     foundationsEvidence = isMultiDomain
-      ? `Mastered foundational principles across ${foundationEvidenceCount} completed milestone(s) across active disciplines.`
-      : `Mastered foundational principles across ${foundationEvidenceCount} completed milestone(s) in ${domainSummary}.`;
+      ? `Logged practice across ${foundationEvidenceCount} completed milestone(s) across active disciplines.`
+      : `Logged practice across ${foundationEvidenceCount} completed milestone(s) in ${domainSummary}.`;
   } else if (foundationMatches.some(st => st.inProgress)) {
     foundationsStatusKey = 'PRACTICED';
     foundationsEvidence = `Practicing foundational principles in ${domainSummary}.`;

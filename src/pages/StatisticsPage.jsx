@@ -1,3 +1,5 @@
+import { learningStages, reviewQueue } from '../utils/learningStages';
+import { RecallPanel } from '../components/StudyChoices';
 /**
  * StatisticsPage.jsx
  *
@@ -50,8 +52,11 @@ const StatisticsPage = () => {
     roadmap,
     sessions,
     taskCompletions,
+    settings,
+    startFocusSession,
     learningPlan,
     getStats,
+    updateSettings,
     calculateStreak,
     getDailyGoalStats,
     getDailyFocusMinutes,
@@ -84,6 +89,11 @@ const StatisticsPage = () => {
   // Archive data calculation for the secondary Activity Archive view
   const stats = getStats();
   const streak = calculateStreak();
+  const topics = learningStages(effectiveRoadmap, sessions, taskCompletions, settings, selectedDomainId);
+  const queue = reviewQueue(topics);
+  const recalled = topics.filter(t => t.lastAnswer === 'yes');
+  const retries = queue.filter(t => t.needsRetry);
+  const showStreaks = settings?.showStreaks !== false;
   const dailyGoalStats = getDailyGoalStats();
 
   const totalFocusMinutes = stats?.totalFocusMinutes ?? (sessions?.reduce((sum, session) => {
@@ -135,6 +145,25 @@ const StatisticsPage = () => {
 
   return (
     <div className="space-y-8 pb-16">
+      <section className="space-y-4 rounded-3xl bg-white dark:bg-slate-900 p-5 sm:p-7">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-bold text-xl">What you remember</h2>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={showStreaks} onChange={e => updateSettings({ showStreaks: e.target.checked })} />
+            Show streaks
+          </label>
+        </div>
+        <p className="text-sm">Based on your most recent recall answers. Checking off a task adds no recall credit.</p>
+        <div className="grid gap-4 sm:grid-cols-3">
+          {[['Recalled without notes', recalled], ['Needs another try', retries], ['Scheduled reviews due', queue.filter(t => t.status.isDue)]].map(([label, items]) => (
+            <div key={label} className="border-l-2 border-teal-600 pl-3">
+              <h3 className="text-sm font-semibold">{label} ({items.length})</h3>
+              <ul className="mt-2 space-y-1 text-sm break-words">{items.slice(0,3).map(t => <li key={t.key}>{t.name}</li>)}</ul>
+            </div>
+          ))}
+        </div>
+        <RecallPanel queue={queue} onStart={startFocusSession} />
+      </section>
 
       {/* ── TOP HERO & SCRIPTED IDENTITY ── */}
       <GrowthDevelopmentHero
@@ -266,6 +295,7 @@ const StatisticsPage = () => {
 
           {/* Key Numerical Metrics */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {showStreaks && (
             <div className="card-workbench bg-white dark:bg-[#1F1D1B] rounded-3xl border border-stone-200 dark:border-[#2A2725] p-6 shadow-sm">
               <div className="flex items-center justify-between mb-4">
                 <Flame className="w-8 h-8 text-[#C25524]" />
@@ -273,6 +303,7 @@ const StatisticsPage = () => {
               </div>
               <div className="text-xs font-mono uppercase tracking-wider font-bold text-stone-500 dark:text-stone-400">Learning Streak (days)</div>
             </div>
+            )}
 
             <div className="card-workbench bg-white dark:bg-[#1F1D1B] rounded-3xl border border-stone-200 dark:border-[#2A2725] p-6 shadow-sm">
               <div className="flex items-center gap-4 mb-4">
@@ -307,10 +338,12 @@ const StatisticsPage = () => {
             </h2>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+              {showStreaks && (
               <div className="text-center p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
                 <div className="text-3xl font-black text-indigo-600 font-mono">{dailyGoalStats.currentStreak}</div>
                 <div className="text-xs font-mono text-slate-500 mt-1">Current Goal Streak</div>
               </div>
+              )}
               <div className="text-center p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
                 <div className="text-3xl font-black text-emerald-600 font-mono">{dailyGoalStats.recentRate}%</div>
                 <div className="text-xs font-mono text-slate-500 mt-1">Last 7 Days</div>

@@ -125,6 +125,7 @@ describe('P1.1 — Part 14: Real Learner Time, Session, Streak, and Metric Workf
     }
     act(() => {
       ctx.commitFocusSession({
+        activityFinished: true,
         explainWithoutNotes: 'yes',
         durationMinutes: 30,
         notes: 'Calculated ARR and CCR1 registers accurately',

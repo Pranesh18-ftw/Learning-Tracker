@@ -75,6 +75,8 @@ const FocusSpace = ({
   const [activeTool, setActiveTool] = useState(null); // 'notes' | 'reference' | null
   const [sessionNotes, setSessionNotes] = useState('');
   const [reflectionWhatLearned, setReflectionWhatLearned] = useState('');
+  const [activityFinished, setActivityFinished] = useState(false);
+  const [resumePoint, setResumePoint] = useState('');
   const [canExplainWithoutNotes, setCanExplainWithoutNotes] = useState(null); // 'yes' | 'partly' | 'no'
   const [reflectionDifficulty, setReflectionDifficulty] = useState('medium'); // 'easy' | 'medium' | 'hard'
   const [currentTimeLeft, setCurrentTimeLeft] = useState(timeLeftSeconds);
@@ -346,10 +348,12 @@ const FocusSpace = ({
     onCommitEvidence && onCommitEvidence({
       notes: reflectionWhatLearned.trim() || sessionNotes.trim() || '',
       difficulty: reflectionDifficulty,
+      activityFinished: activityFinished && !task?.reviewOnly && secondsSpent >= 60,
+      resumePoint: resumePoint.trim(),
       explainWithoutNotes: canExplainWithoutNotes,
       durationMinutes: minutesSpent
     });
-  }, [canRecord, onCommitEvidence, reflectionWhatLearned, sessionNotes, reflectionDifficulty, canExplainWithoutNotes, minutesSpent]);
+  }, [activityFinished, resumePoint, task, secondsSpent, canRecord, onCommitEvidence, reflectionWhatLearned, sessionNotes, reflectionDifficulty, canExplainWithoutNotes, minutesSpent]);
 
   // ── KEYBOARD SHORTCUTS ──
   useEffect(() => {
@@ -377,7 +381,7 @@ const FocusSpace = ({
         if (activeTool) {
           setActiveTool(null);
         } else if (status === 'reflection') {
-          if (window.confirm("Exit Focus mode? Your completed session time will be recorded.")) {
+          if (window.confirm("Save this reflection and leave focus mode?")) {
             handleCommit();
           }
         } else {
@@ -436,6 +440,9 @@ const FocusSpace = ({
             </h1>
           </div>
 
+          {task?.reviewOnly && <p className="text-teal-300">Review only. Explain this in your own words before checking your notes.</p>}
+          {task?.resumePoint && <p className="text-sm text-slate-200 break-words">Pick up here: {task.resumePoint}</p>}
+          {task?.smallStep && <p className="text-sm text-teal-200">Try just one example. Stop after five minutes and note what still feels unclear.</p>}
           {/* Schematic Symbol */}
           <div className="w-20 h-20 mx-auto rounded-3xl bg-slate-900/90 border border-white/20 flex items-center justify-center text-white shadow-xl">
             <ConceptSchematicGlyph glyph={glyph} className="w-10 h-10" isCurrent={true} />
@@ -701,17 +708,35 @@ const FocusSpace = ({
             {/* Realization Text */}
             <div className="space-y-1.5">
               <label htmlFor="focus-reflection-what-learned" className="block text-xs font-mono font-bold text-slate-300 uppercase tracking-wider">
-                What changed in your understanding?
+                Try explaining it aloud or sketching it from memory. What did you recall? (optional)
               </label>
               <textarea
                 id="focus-reflection-what-learned"
                 value={reflectionWhatLearned}
                 onChange={(e) => setReflectionWhatLearned(e.target.value)}
-                placeholder="e.g. Derived the charging equation; realized that voltage lags current by 90 degrees."
+                placeholder="One idea, example or question"
                 rows={3}
                 className="w-full bg-slate-950 border border-slate-700 rounded-2xl p-3 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition-colors font-sans"
               />
             </div>
+
+            {!task?.reviewOnly && secondsSpent >= 60 && (
+              <label className="flex gap-3 items-center text-sm text-white cursor-pointer">
+                <input type="checkbox" checked={activityFinished} onChange={e => setActivityFinished(e.target.checked)} />
+                I finished this activity
+              </label>
+            )}
+            <label className="block text-sm text-slate-200">
+              Where should you pick up next time? (optional)
+              <input value={resumePoint} maxLength={180} onChange={e => setResumePoint(e.target.value)}
+                placeholder="Next, try one example without looking."
+                className="block mt-2 w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white" />
+            </label>
+            <p className="text-sm text-slate-300">
+              {task?.reviewOnly ? 'Review saves recall without changing completion.' :
+                activityFinished && secondsSpent >= 60 ? 'This activity will be marked complete.' : 'Your practice will be saved and the activity will stay open.'}
+              {['partly', 'no'].includes(canExplainWithoutNotes) && ' You can try this topic again on your dashboard.'}
+            </p>
 
             {/* Can you explain without notes? */}
             <div className="space-y-1.5">
@@ -743,7 +768,7 @@ const FocusSpace = ({
             {/* Resistance / Difficulty */}
             <div className="space-y-1.5">
               <label htmlFor="focus-reflection-difficulty" className="block text-xs font-mono font-bold text-slate-300 uppercase tracking-wider">
-                Recall Resistance
+                How hard was it?
               </label>
               <select
                 id="focus-reflection-difficulty"
@@ -751,7 +776,7 @@ const FocusSpace = ({
                 onChange={(e) => setReflectionDifficulty(e.target.value)}
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-200 focus:outline-none focus:border-emerald-500"
               >
-                <option value="easy">Smooth Recall (Fluid)</option>
+                <option value="easy">Easy</option>
                 <option value="medium">Moderate Effort (Active retrieval)</option>
                 <option value="hard">High Resistance (Breakthrough)</option>
               </select>
@@ -995,7 +1020,7 @@ const FocusSpace = ({
               className="px-6 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-display font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition-all flex items-center gap-2"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>{isSubmitting ? 'RECORDING EVIDENCE...' : !secondsSpent ? 'NO STUDY TIME RECORDED' : !canExplainWithoutNotes ? 'SELECT RECALL TO RECORD EVIDENCE' : secondsSpent < 60 ? 'SAVE PARTIAL SESSION' : 'RECORD EVIDENCE & RETURN'}</span>
+              <span>{isSubmitting ? 'RECORDING EVIDENCE...' : !secondsSpent ? 'NO STUDY TIME RECORDED' : !canExplainWithoutNotes ? 'SELECT RECALL TO SAVE' : secondsSpent < 60 ? 'SAVE PARTIAL SESSION' : task?.reviewOnly ? 'SAVE REVIEW' : activityFinished ? 'SAVE AND FINISH ACTIVITY' : 'SAVE PRACTICE'}</span>
             </button>
           </div>
 
@@ -1298,7 +1323,7 @@ const FocusSpace = ({
                     Yes, Task is Finished
                   </div>
                   <div className="text-xs text-slate-900 font-sans font-medium mt-0.5">
-                    Log what changed in your understanding and commit evidence to roadmap.
+                    Save your practice and decide whether the activity is finished.
                   </div>
                 </div>
               </button>

@@ -141,7 +141,7 @@ describe('Adaptive Learning Engine Subsystem', () => {
       const sessionHypo = hypotheses.find(h => h.key === 'shorter_sessions_sustainable');
       expect(sessionHypo).toBeDefined();
       expect(sessionHypo.status).toBe(HYPOTHESIS_STATUS.SUPPORTED);
-      expect(sessionHypo.statement).toContain('Shorter sessions');
+      expect(sessionHypo.statement).toContain('shorter sessions');
     });
   });
 
@@ -165,7 +165,8 @@ describe('Adaptive Learning Engine Subsystem', () => {
       expect(rec).toBeDefined();
       expect(rec.title).toBe('Try 30 minutes today?');
       expect(rec.suggestedValue).toBe(30);
-      expect(rec.reason).toContain('Your recent 25–30 minute sessions have been completed more consistently');
+      expect(rec.reason).toContain('compare how much you can recall');
+      expect(rec.evidenceSummary).toContain('up to 35 minutes: 3');
       // Verifies no fake psychological claims (Prompt #23)
       expect(rec.reason).not.toContain('procrastinator');
       expect(rec.reason).not.toContain('short attention span');
@@ -189,7 +190,7 @@ describe('Adaptive Learning Engine Subsystem', () => {
       const recoveryRec = state.recommendations.find(r => r.type === RECOMMENDATION_TYPES.RECOVERY_MOMENTUM);
       expect(recoveryRec).toBeDefined();
       expect(recoveryRec.title).toContain('Welcome back');
-      expect(recoveryRec.reason).toContain('completing 1 gentle milestone today restores consistency');
+      expect(recoveryRec.reason).toContain('try one small step today');
       // Must not dump backlog
       expect(recoveryRec.actions.acceptLabel).toBe('Focus on 1 Core Milestone');
     });

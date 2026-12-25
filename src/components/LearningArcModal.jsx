@@ -107,7 +107,7 @@ const LearningArcModal = ({
               {establishedCount === totalConcepts && totalConcepts > 0 && (
                 <span className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  Area Mastered
+                  Activities completed
                 </span>
               )}
             </div>

@@ -43,10 +43,8 @@ export function evaluateHypotheses(features, existingHypotheses = []) {
         id: 'shorter_sessions_sustainable',
         key: 'shorter_sessions_sustainable',
         dimension: 'session_size',
-        statement: 'Shorter sessions (25–30 min) currently appear more sustainable.',
-        rationale: features.focusTelemetry?.source === 'android'
-          ? `Across ${features.sampleSize} recent sessions, 25–30 minute containers showed ${Math.round(features.shortSessions.completionRate * 100)}% completion with fewer phone interruptions.`
-          : `Across ${features.sampleSize} recent sessions, 25–30 minute containers showed ${Math.round(features.shortSessions.completionRate * 100)}% completion consistency compared to longer blocks.`,
+        statement: 'Would shorter sessions fit your schedule?',
+        rationale: 'Compared ' + features.shortSessions.count + ' sessions up to 35 minutes with ' + features.longSessions.count + ' sessions of at least 40 minutes. Try a shorter block and check how it feels.',
         sampleSize: features.sampleSize,
         status: existing?.status === HYPOTHESIS_STATUS.REJECTED ? HYPOTHESIS_STATUS.REJECTED : status,
         recommendedSessionMinutes: 30,
@@ -85,8 +83,8 @@ export function evaluateHypotheses(features, existingHypotheses = []) {
       id: 'recovery_momentum_needed',
       key: 'recovery_momentum_needed',
       dimension: 'recovery',
-      statement: 'Resuming after an absence is most effective with 1 gentle review and 1 small milestone.',
-      rationale: `You have been away for ${features.recovery.daysSinceLastSession} days. Rather than scheduling a backlog, completing one small milestone reliably restores momentum.`,
+      statement: 'Try one short review or one small activity to restart.',
+      rationale: `You have been away for ${features.recovery.daysSinceLastSession} days. Choose one small activity to restart.`,
       sampleSize: features.recovery.daysSinceLastSession,
       status: existing?.status === HYPOTHESIS_STATUS.REJECTED ? HYPOTHESIS_STATUS.REJECTED : HYPOTHESIS_STATUS.SUPPORTED,
       recoveryGapDays: features.recovery.daysSinceLastSession,

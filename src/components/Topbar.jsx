@@ -100,6 +100,9 @@ const Topbar = ({ activeTab, setActiveTab, streakCount: propStreakCount }) => {
     logoutAccount
   } = roadmapContext;
 
+  const plainNames = { dashboard: 'Today', roadmap: 'Topics', 'learning-plan': 'Plan', stats: 'Progress',
+    achievements: 'History', trajectory: 'Goals', settings: 'Settings' };
+  const showStreaks = roadmapContext.settings?.showStreaks !== false;
   const resolvedStreak = propStreakCount !== undefined ? propStreakCount : streakCount;
   const effectiveStreak = typeof resolvedStreak === 'number' && !isNaN(resolvedStreak)
     ? resolvedStreak
@@ -170,7 +173,8 @@ const Topbar = ({ activeTab, setActiveTab, streakCount: propStreakCount }) => {
             aria-label="Main navigation"
             className="hidden lg:flex items-center gap-0.5 xl:gap-1 py-0.5 min-w-0 overflow-x-auto shrink"
           >
-            {navItems.map((item) => {
+            {navItems.map((tab) => {
+              const item = roadmapContext.settings?.guidedPractice ? { ...tab, label: plainNames[tab.id] || tab.label } : tab;
               const isActive = activeTab === item.id;
               const isDisabled = false;
 
@@ -221,6 +225,7 @@ const Topbar = ({ activeTab, setActiveTab, streakCount: propStreakCount }) => {
             </button>
 
             {/* Calmer rhythm presentation: e.g. "3-day rhythm", or "Fresh start" if 0 */}
+            {showStreaks && (
             <div
               title={effectiveStreak > 0 ? "Consecutive active learning rhythm" : "No active learning rhythm recorded yet"}
               className="hidden 2xl:flex items-center gap-1.5 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 px-3 py-1 rounded-xl text-xs font-bold text-slate-700 dark:text-slate-200 shadow-xs"
@@ -228,6 +233,7 @@ const Topbar = ({ activeTab, setActiveTab, streakCount: propStreakCount }) => {
               <Activity className={`w-3.5 h-3.5 ${effectiveStreak > 0 ? 'text-emerald-500' : 'text-slate-400'}`} />
               <span>{effectiveStreak > 0 ? `${effectiveStreak}-day rhythm` : 'Fresh start'}</span>
             </div>
+            )}
 
             {/* Account / Google Identity Status Area */}
             {isAuthInitializing ? (
@@ -349,7 +355,8 @@ const Topbar = ({ activeTab, setActiveTab, streakCount: propStreakCount }) => {
         >
           {/* Navigation Links Grid */}
           <div className="grid grid-cols-2 gap-2" role="navigation" aria-label="Mobile menu options">
-            {navItems.map((item) => {
+            {navItems.map((tab) => {
+              const item = roadmapContext.settings?.guidedPractice ? { ...tab, label: plainNames[tab.id] || tab.label } : tab;
               const isActive = activeTab === item.id;
               return (
                 <button
@@ -404,10 +411,12 @@ const Topbar = ({ activeTab, setActiveTab, streakCount: propStreakCount }) => {
 
           {/* Mobile Rhythm Status & Theme/Wallpaper controls */}
           <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs font-semibold text-slate-600 dark:text-slate-300">
+            {showStreaks && (
             <div className="flex items-center gap-1.5">
               <Activity className={`w-3.5 h-3.5 ${effectiveStreak > 0 ? 'text-emerald-500' : 'text-slate-400'}`} />
               <span>{effectiveStreak > 0 ? `${effectiveStreak}-day rhythm active` : 'Fresh start rhythm'}</span>
             </div>
+            )}
 
             <button
               type="button"

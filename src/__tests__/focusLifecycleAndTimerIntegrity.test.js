@@ -1,3 +1,4 @@
+import { learningStages, reviewQueue } from '../utils/learningStages';
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RoadmapProvider, useRoadmap } from '../context/RoadmapContext';
@@ -80,6 +81,34 @@ describe('P1.5 — Focus / Pomodoro Lifecycle, Timer, Visibility, and Session-Re
     expect(capturedContext.sessions[0]).toMatchObject({ durationSeconds: 7, durationMinutes: 7 / 60 });
   });
 
+  test.each([59, 60, 300].flatMap(seconds =>
+    ['yes', 'partly', 'no'].flatMap(answer => [true, false].map(finish => [seconds, answer, finish]))
+  ))('session %is, recall %s, explicit finish %s', (seconds, answer, finish) => {
+    const task = { ...sampleTask, completed: false, subtasks: [] };
+    localStorage.setItem('roadmap', JSON.stringify([{ id: task.subjectId, name: task.subjectName,
+      phases: [{ id: task.phaseId, name: task.phaseName, tasks: [task] }] }]));
+    mountContext();
+    const entry = { ...task, id: 'plan', subtaskId: null, scheduledDate: '2026-12-21' };
+    act(() => capturedContext.setLearningPlan([entry]));
+    const originalPlan = capturedContext.learningPlan;
+    act(() => capturedContext.startFocusSession({ ...task, learningPlanEntryId: 'plan' }, 5));
+    act(() => capturedContext.setFocusSession(prev => ({ ...prev, status: 'reflection', elapsedMs: seconds * 1000 })));
+    act(() => capturedContext.commitFocusSession({ explainWithoutNotes: answer, activityFinished: finish, resumePoint: '  Try part B  ' }));
+    const finished = seconds >= 60 && finish;
+    const topics = () => learningStages(capturedContext.roadmap, capturedContext.sessions, capturedContext.taskCompletions,
+      {}, task.subjectId, capturedContext.sessions[0]?.date);
+    expect(capturedContext.sessions[0]).toMatchObject({ durationSeconds: seconds, resumePoint: 'Try part B', activityFinished: finished });
+    expect(capturedContext.taskCompletions).toHaveLength(finished ? 1 : 0);
+    expect(capturedContext.learningPlan).toHaveLength(finished ? 0 : 1);
+    expect(topics()[0].completed).toBe(finished);
+    expect(reviewQueue(topics())).toHaveLength(answer !== 'yes' ? 1 : 0);
+    act(() => capturedContext.undoLastAction());
+    expect(capturedContext.sessions).toHaveLength(0);
+    expect(capturedContext.learningPlan).toEqual(originalPlan);
+    expect(topics()[0].completed).toBe(false);
+    expect(reviewQueue(topics())).toHaveLength(0);
+  });
+
   test('Undo restores partial progress and every scheduled entry, leaving other subjects alone', () => {
     const subject = id => ({ id, name: id, phases: [{ id: 'phase', name: 'Phase', tasks: [
       { id: 'task', name: 'Intro', subtasks: [{ id: 'first', name: 'First', completed: true }, { id: 'second', name: 'Second', completed: id === 'B' }] }
@@ -91,7 +120,7 @@ describe('P1.5 — Focus / Pomodoro Lifecycle, Timer, Visibility, and Session-Re
     act(() => capturedContext.setLearningPlan(entries));
     act(() => capturedContext.startFocusSession({ ...ids, id: 'task', name: 'Intro' }, 25));
     act(() => capturedContext.setFocusSession(prev => ({ ...prev, status: 'reflection', elapsedMs: 95000 })));
-    act(() => capturedContext.commitFocusSession({ explainWithoutNotes: 'yes' }));
+    act(() => capturedContext.commitFocusSession({ activityFinished: true, explainWithoutNotes: 'yes' }));
     expect(capturedContext.learningPlan).toHaveLength(0);
     act(() => capturedContext.undoLastAction());
     expect(capturedContext.learningPlan).toEqual(entries);
@@ -404,7 +433,7 @@ describe('P1.5 — Focus / Pomodoro Lifecycle, Timer, Visibility, and Session-Re
     expect(container.querySelector('[aria-label="Focus Reflection Space"]')).toBeTruthy();
 
     // Verify commit button works and records 25 minutes
-    const submitBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('RECORD EVIDENCE'));
+    const submitBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('SELECT RECALL TO SAVE'));
     expect(submitBtn).toBeTruthy();
     expect(submitBtn.disabled).toBe(true);
     act(() => Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Confidently')).click());
@@ -413,6 +442,7 @@ describe('P1.5 — Focus / Pomodoro Lifecycle, Timer, Visibility, and Session-Re
       submitBtn.click();
     });
 
+    expect(onCommit).toHaveBeenCalledWith(expect.objectContaining({ activityFinished: false }));
     expect(onCommit).toHaveBeenCalledTimes(1);
     expect(onCommit).toHaveBeenCalledWith(
       expect.objectContaining({

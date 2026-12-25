@@ -103,6 +103,7 @@ describe('NOW View (DashboardTasks) Domain Scoping & Isolation', () => {
   });
 
   afterEach(() => {
+    Date.prototype.getDay.mockRestore?.();
     if (root) {
       act(() => {
         root.unmount();
@@ -288,6 +289,65 @@ describe('NOW View (DashboardTasks) Domain Scoping & Isolation', () => {
     expect(state.focusSession.targetMinutes).toBe(5);
   });
 
+  test('a second deferral offers help, keeps one entry and does not award progress', async () => {
+    let state;
+    function Harness() {
+      state = useRoadmap();
+      return <DashboardTasks />;
+    }
+    await act(async () => {
+      root.render(<RoadmapProvider initialSubjects={SAMPLE_MULTI_DOMAIN_SUBJECTS.slice(0, 1)}>
+        <Harness />
+      </RoadmapProvider>);
+    });
+    const click = label => act(async () => {
+      Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes(label)).click();
+    });
+    await click('Reschedule');
+    await click('Confirm Reschedule');
+    expect(state.learningPlan[0].deferrals).toBe(1);
+    const first = state.learningPlan[0];
+    await act(async () => state.setLearningPlan([{ ...first, scheduledDate: '2020-01-01' }]));
+    await click('Reschedule');
+    await click('I need help');
+    expect(container.textContent).toContain('See an example');
+    await click('Confirm Reschedule');
+    expect(state.learningPlan).toHaveLength(1);
+    expect(state.learningPlan[0]).toMatchObject({ id: first.id, deferrals: 2 });
+    expect(state.taskCompletions).toHaveLength(0);
+  });
+
+  test('guided practice and a custom session leave the study budget unchanged', async () => {
+    let state;
+    function Harness() {
+      state = useRoadmap();
+      return <DashboardTasks />;
+    }
+    await act(async () => {
+      root.render(<RoadmapProvider initialSubjects={SAMPLE_MULTI_DOMAIN_SUBJECTS.slice(0, 1)}>
+        <Harness />
+      </RoadmapProvider>);
+    });
+    const budget = state.settings.dailyGoalHours;
+    const click = label => act(async () => {
+      Array.from(container.querySelectorAll('button')).find(b => b.textContent.trim() === label).click();
+    });
+    await act(async () => container.querySelector('input[type=checkbox]').click());
+    expect(state.settings.guidedPractice).toBe(true);
+    await click('3. Check my attempt');
+    expect(container.textContent).toContain('Hide the check');
+    await click('Custom');
+    const input = container.querySelector('input[type=number]');
+    expect(container.querySelector('button[type=submit]').disabled).toBe(true);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '12');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await click('Start session');
+    expect(state.focusSession.targetMinutes).toBe(12);
+    expect(state.settings.dailyGoalHours).toBe(budget);
+  });
+
   test('rescheduling leaves the task pending and offers a short start', async () => {
     let state;
     function Harness() {
@@ -312,6 +372,7 @@ describe('NOW View (DashboardTasks) Domain Scoping & Isolation', () => {
   });
 
   test('Changes in timing in Identity take effect immediately in NOW (DashboardTasks)', async () => {
+    jest.spyOn(Date.prototype, 'getDay').mockReturnValue(3);
     // 1. Initial Identity setting: user declared 50 minutes weekday capacity
     saveIdentity({
       timeReality: {

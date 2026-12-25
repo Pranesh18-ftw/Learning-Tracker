@@ -247,6 +247,7 @@ describe('P1.4 — Event, Achievement, Derived-State, and Side-Effect Integrity'
     }
     act(() => {
       capturedContext.commitFocusSession({
+        activityFinished: true,
         explainWithoutNotes: 'yes',
         durationMinutes: 25,
         notes: 'Reviewing RC filter resonance frequency'
@@ -289,6 +290,7 @@ describe('P1.4 — Event, Achievement, Derived-State, and Side-Effect Integrity'
     }
     act(() => {
       capturedContext.commitFocusSession({
+        activityFinished: true,
         explainWithoutNotes: 'yes',
         durationMinutes: 30,
         notes: 'Calculated cutoff frequency'

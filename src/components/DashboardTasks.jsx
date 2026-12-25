@@ -1,3 +1,5 @@
+import { GuidedPractice, StudyChoices, RecallPanel } from './StudyChoices';
+import { learningStages, reviewQueue, topicKey } from '../utils/learningStages';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRoadmap } from '../context/RoadmapContext';
@@ -26,6 +28,8 @@ const DashboardTasks = () => {
     addFocusSession,
     isTaskCompleted,
     sessions,
+    taskCompletions,
+    updateSettings,
     setLearningPlan,
     learningPlan,
     storeCompleteAction,
@@ -67,8 +71,13 @@ const DashboardTasks = () => {
   }, []);
 
   // Timer State derived directly from Identity & Settings
-  const identityWeekdayMins = identityState?.timeReality?.weekdayMinutes;
-  const defaultDurationMinutes = identityWeekdayMins || settings?.pomodoroWorkDuration || 25;
+  const weekly = identityState?.timeReality;
+  const day = new Date().getDay();
+  const weekendHours = day === 6 ? weekly?.saturdayHours : day === 0 ? weekly?.sundayHours : null;
+  // A weekend budget may span several blocks. Never launch the whole day as one timer.
+  const availableBlockMinutes = weekendHours == null ? weekly?.weekdayMinutes :
+    Math.min(Math.max(5, Math.round(weekendHours * 60)), settings?.pomodoroWorkDuration || 25);
+  const defaultDurationMinutes = availableBlockMinutes || settings?.pomodoroWorkDuration || 25;
   const [timeLeft, setTimeLeft] = useState(defaultDurationMinutes * 60);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const endTimeRef = useRef(null);
@@ -179,6 +188,13 @@ const DashboardTasks = () => {
   );
 
   const today = getLocalDateKey();
+  const topics = useMemo(() => learningStages(subjects, sessions, taskCompletions, settings, selectedSubjectId, today),
+    [subjects, sessions, taskCompletions, settings, selectedSubjectId, today]);
+  const queue = useMemo(() => reviewQueue(topics), [topics]);
+  const currentTopic = nextTask && topics.find(t => t.key === topicKey(nextTask));
+  const guided = Boolean(settings?.guidedPractice);
+  const previousDeferrals = selectedTask && (learningPlan || []).find(e => topicKey(e) === topicKey(selectedTask))?.deferrals;
+  const [showHelp, setShowHelp] = useState(false);
   const tomorrow = addDaysToDateKey(today, 1);
   const validPostpone = /^\d{4}-\d{2}-\d{2}$/.test(postponeDate) &&
     postponeDate >= tomorrow && Boolean(parseLocalDateKey(postponeDate));
@@ -433,6 +449,7 @@ const DashboardTasks = () => {
     const taskMinutes = minutes || defaultDurationMinutes || taskToLaunch.time || 25;
     const launchPayload = {
       ...taskToLaunch,
+      resumePoint: topics.find(t => t.key === topicKey(taskToLaunch))?.resumePoint,
       time: taskMinutes
     };
     if (selectLearningContext && taskToLaunch.subjectId && taskToLaunch.taskId) {
@@ -597,7 +614,7 @@ const DashboardTasks = () => {
         taskId: taskToComplete.taskId,
         subtaskId: targetSubtaskId,
         durationMinutes: 0,
-        notes: 'Completed milestone from dashboard.'
+        notes: 'Self-reported completion outside the timer.'
       });
     } else {
       completion = completeTask({
@@ -643,7 +660,7 @@ const DashboardTasks = () => {
   const handleUndo = () => {
     const actionToUndo = lastAction;
     undoLastAction();
-    if (actionToUndo?.partial || actionToUndo?.review) return;
+    if (actionToUndo?.partial || actionToUndo?.practiceOnly || actionToUndo?.review) return;
     if (actionToUndo?.taskDetails) {
       const restoredSubtaskId =
         actionToUndo.subtaskId ||
@@ -701,6 +718,7 @@ const DashboardTasks = () => {
   // Postpone handlers
   const handleOpenPostpone = (task = nextTask) => {
     setSelectedTask(task);
+    setShowHelp(false);
     setPostponeDate(addDaysToDateKey(getLocalDateKey(), 1));
     setWorkflowState('postpone');
   };
@@ -723,7 +741,8 @@ const DashboardTasks = () => {
         (e.subtaskId || null) === (selectedTask.subtaskId || null);
       const existing = (prev || []).find(matches);
       return [...(prev || []).filter(e => !matches(e)), {
-        ...newLearningPlanEntry, ...existing, scheduledDate: postponeDate
+        ...newLearningPlanEntry, ...existing, scheduledDate: postponeDate,
+        deferrals: (Number(existing?.deferrals) || 0) + 1
       }];
     });
 
@@ -974,13 +993,26 @@ const DashboardTasks = () => {
         aria-modal="true"
         aria-labelledby="postpone-dialog-title"
       >
-        <div className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-3xl p-6 space-y-4 shadow-2xl border-2 border-slate-200 dark:border-slate-800">
+        <div className="w-full max-w-sm max-h-[90vh] overflow-y-auto bg-white dark:bg-slate-900 rounded-3xl p-6 space-y-4 shadow-2xl border-2 border-slate-200 dark:border-slate-800">
           <h3 id="postpone-dialog-title" className="font-display font-black text-xl text-slate-900 dark:text-white">
             Reschedule Milestone
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400">
             Pick a new date for "{selectedTask.name}".
           </p>
+
+          {previousDeferrals > 0 && <div className="space-y-2 text-sm">
+            <p>You moved this task before. Would a smaller step help?</p>
+            <div className="flex flex-wrap gap-3">
+              <button className="font-semibold underline" onClick={() => {
+                setWorkflowState('idle');
+                handleStartFocus({ ...selectedTask, smallStep: true }, 5);
+              }}>Try one example for 5 min</button>
+              <button className="font-semibold underline" onClick={() => setShowHelp(!showHelp)}>I need help</button>
+            </div>
+            {showHelp && <GuidedPractice topic={selectedTask} criterion={proofCriteria?.[0]} />}
+            <p>Or choose another day.</p>
+          </div>}
 
           <label htmlFor="postpone-date-input" className="sr-only">
             Reschedule Date
@@ -1033,12 +1065,12 @@ const DashboardTasks = () => {
             </div>
             <div>
               <div className="font-display font-bold text-sm text-white">
-                {lastAction.partial ? 'Partial session saved' : lastAction.review ? 'Review saved' : lastAction.taskDetails?.name
+                {lastAction.practiceOnly ? 'Practice saved' : lastAction.partial ? 'Partial session saved' : lastAction.review ? 'Review saved' : lastAction.taskDetails?.name
                   ? `Milestone Completed: “${lastAction.taskDetails.name}”`
                   : 'Study session saved.'}
               </div>
               <div className="text-xs font-medium text-emerald-300">
-                {lastAction.partial ? 'Your task remains open.' : lastAction.review ? 'Recall recorded separately from task completion.' : 'Saved to your learning history.'}
+                {lastAction.partial || lastAction.practiceOnly ? 'Your task remains open.' : lastAction.review ? 'Recall recorded separately from task completion.' : 'Saved to your learning history.'}
               </div>
             </div>
           </div>
@@ -1048,7 +1080,7 @@ const DashboardTasks = () => {
               type="button"
               onClick={handleUndo}
               className="btn-tactile-coral px-4 py-2 text-xs flex items-center gap-1.5 shadow-sm rounded-full"
-              title={lastAction.review ? 'Undo review' : lastAction.partial ? 'Undo partial session' : 'Undo this completion and restore milestone'}
+              title={lastAction.practiceOnly ? 'Undo practice' : lastAction.review ? 'Undo review' : lastAction.partial ? 'Undo partial session' : 'Undo this completion and restore milestone'}
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Undo</span>
@@ -1071,6 +1103,12 @@ const DashboardTasks = () => {
         </div>
       )}
 
+      <RecallPanel queue={queue} onStart={startFocusSession} />
+      {scheduled[0]?.entry.scheduledDate < today && nextTask && topicKey(nextTask) !== topicKey(scheduled[0].entry) && (
+        <button className="text-sm underline" onClick={() => handleStartFocus(scheduled[0].task, 5)}>
+          Also overdue: {scheduled[0].task.name} (start 5 min)
+        </button>
+      )}
       {nextTask ? (
         <div className="space-y-8">
 
@@ -1088,17 +1126,24 @@ const DashboardTasks = () => {
                   <p className="text-sm text-slate-500 dark:text-slate-300">{nextTask.taskName}</p>
                 )}
                 <p className="max-w-2xl leading-relaxed text-slate-700 dark:text-slate-200">{challengePrompt}</p>
+                {currentTopic?.resumePoint && <p className="text-sm break-words"><strong>Pick up here</strong> {currentTopic.resumePoint}</p>}
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" checked={guided} onChange={e => updateSettings({ guidedPractice: e.target.checked })} />
+                  Guide me through one example
+                </label>
+                {guided && <GuidedPractice key={topicKey(nextTask)} topic={nextTask} criterion={proofCriteria?.[0]} />}
                 <div className="flex flex-wrap gap-3 pt-2">
                   <button onClick={() => handleStartFocus(nextTask)}
                     className="flex grow sm:grow-0 justify-center gap-2 items-center rounded-xl bg-teal-700 hover:bg-teal-800 px-5 py-3 font-semibold text-white">
                     <Play aria-hidden="true" className="w-4 h-4 fill-current" />
                     Start {defaultDurationMinutes || nextTask.time} min session
                   </button>
-                  <button onClick={() => handleStartFocus(nextTask, 5)}
+                  {defaultDurationMinutes !== 5 && <button onClick={() => handleStartFocus(nextTask, 5)}
                     className="flex grow sm:grow-0 justify-center items-center gap-2 rounded-xl border border-slate-300 dark:border-slate-600 px-4 py-3 font-semibold text-slate-800 dark:text-white hover:bg-slate-100 dark:hover:bg-slate-800">
                     <Clock aria-hidden="true" className="w-4 h-4" />
                     Start with 5 min
-                  </button>
+                  </button>}
+                  <StudyChoices key={topicKey(nextTask)} planned={defaultDurationMinutes} onStart={mins => handleStartFocus(nextTask, mins)} />
                 </div>
                 <div className="flex flex-wrap gap-x-6 text-sm text-slate-600 dark:text-slate-300">
                   <button className="py-2 hover:underline" onClick={() => handleOpenReflection(nextTask)}>Log completed work</button>
@@ -1368,7 +1413,7 @@ const DashboardTasks = () => {
             🎉
           </div>
           <h2 className="font-display font-black text-2xl text-slate-900 dark:text-white">
-            {subjects && subjects.length > 0 ? "All tasks complete" : "Welcome to Learning Tracker"}
+            {queue.length ? "Activities finished. Review is still open." : subjects && subjects.length > 0 ? "All tasks complete" : "Welcome to Learning Tracker"}
           </h2>
           {/* Custom Track Generator CTA */}
           <div className="p-4 sm:p-5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-4 text-left">

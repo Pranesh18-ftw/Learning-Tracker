@@ -290,9 +290,9 @@ export function resolveSystemKnowledge(identity, sessions = [], roadmap = []) {
     tier: 'INFERRED',
     category: 'Session Structure Hypothesis',
     title: isShortSessionInferred
-      ? 'Short, high-intensity intervals (25–35m) show highest consistency'
-      : 'Deep immersion blocks (45–60m) match current momentum',
-    detail: 'System working hypothesis based on declared constraints and completion patterns',
+      ? 'Try a short session within your weekday budget'
+      : 'Try splitting your available time into two sessions',
+    detail: 'Based on the time you entered. Your best session length is still unknown.',
     source: 'Algorithmic route hypothesis (Non-binding)',
     confidence: 'Hypothesis (You can correct this)',
     canOverride: true,

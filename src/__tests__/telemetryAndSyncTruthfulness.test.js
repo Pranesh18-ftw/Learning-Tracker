@@ -429,7 +429,7 @@ describe('P0.3 — Truthfulness Hardening: Telemetry & Cloud Sync Invariants', (
     const sessionSizeHypothesis = hypotheses.find(h => h.key === 'shorter_sessions_sustainable');
     if (sessionSizeHypothesis) {
       expect(sessionSizeHypothesis.rationale).not.toContain('fewer phone interruptions');
-      expect(sessionSizeHypothesis.rationale).toContain('completion consistency compared to longer blocks');
+      expect(sessionSizeHypothesis.rationale).toContain('Compared 3 sessions up to 35 minutes with 2 sessions of at least 40 minutes');
     }
 
     const envHypothesis = hypotheses.find(h => h.key === 'environmental_focus_adjustment');

@@ -503,9 +503,9 @@ const VisualGuidedPath = ({
                         ? 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 hover:bg-coral-50 hover:text-coral-600'
                         : 'bg-emerald-500 text-white hover:bg-emerald-600 shadow-xs'
                     }`}
-                    title={isCompleted ? 'Undo / Reopen milestone' : 'Mark milestone complete'}
+                    title={isCompleted ? 'Undo / Reopen milestone' : 'Check off work done elsewhere. No time or recall credit will be added.'}
                   >
-                    {isCompleted ? '↺ Undo' : '✓ Done'}
+                    {isCompleted ? '↺ Undo' : 'Mark done'}
                   </button>
                 )}
 

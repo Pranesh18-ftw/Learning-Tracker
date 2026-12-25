@@ -70,7 +70,7 @@ export function getTopicRevisionConfig(settings, topicId) {
 /**
  * Finds the latest recorded activity date key for a given topic/task from completions, sessions, and revision history.
  */
-export function findLastActivityDateKey({ topicId, taskId, subtaskId, taskCompletions = [], sessions = [], revisionHistory = {} }) {
+export function findLastActivityDateKey({ subjectId, phaseId, topicId, taskId, subtaskId, taskCompletions = [], sessions = [], revisionHistory = {} }) {
   const dates = [];
 
   // 1. Explicit revision history record
@@ -84,7 +84,9 @@ export function findLastActivityDateKey({ topicId, taskId, subtaskId, taskComple
   // 2. Task completions
   const completionList = Array.isArray(taskCompletions) ? taskCompletions : [];
   for (const c of completionList) {
-    if (!c) continue;
+    if (!c || (subjectId && c.subjectId && c.subjectId !== subjectId) ||
+        (phaseId && c.phaseId && c.phaseId !== phaseId) ||
+        (subtaskId && c.subtaskId && c.subtaskId !== subtaskId)) continue;
     const matchesTopic = (topicId && (c.id === topicId || c.subtaskId === topicId || c.taskId === topicId)) ||
       (taskId && (c.taskId === taskId || c.id === taskId)) ||
       (subtaskId && (c.subtaskId === subtaskId || c.id === subtaskId));
@@ -101,13 +103,16 @@ export function findLastActivityDateKey({ topicId, taskId, subtaskId, taskComple
   // 3. Focus sessions
   const sessionList = Array.isArray(sessions) ? sessions : [];
   for (const s of sessionList) {
-    if (!s) continue;
+    if (!s || s.partial || (subjectId && s.subjectId && s.subjectId !== subjectId) ||
+        (phaseId && s.phaseId && s.phaseId !== phaseId) ||
+        (subtaskId && s.subtaskId !== subtaskId)) continue;
     const matchesSession = (topicId && (s.subtaskId === topicId || s.taskId === topicId || s.taskName === topicId)) ||
       (taskId && (s.taskId === taskId || s.id === taskId)) ||
       (subtaskId && (s.subtaskId === subtaskId));
 
-    if (matchesSession && s.timestamp) {
-      dates.push(getLocalDateKey(new Date(s.timestamp)));
+    const when = s.date || s.startedAt || s.timestamp;
+    if (matchesSession && when) {
+      dates.push(getLocalDateKey(when));
     }
   }
 
@@ -138,7 +143,7 @@ export function calculateTopicRevisionStatus({
   const revisionHistory = settings?.revisionHistory || {};
 
   const lastActivityDateKey = findLastActivityDateKey({
-    topicId,
+    subjectId: topic.subjectId, phaseId: topic.phaseId, topicId,
     taskId,
     subtaskId,
     taskCompletions,
@@ -160,7 +165,8 @@ export function calculateTopicRevisionStatus({
   const effectiveInterval = overrideInterval || globalInterval;
 
   let nextDueDate;
-  if (manualNextDate) {
+  if (manualNextDate && !sessions.some(s => s.type === 'review' && !s.partial && s.subjectId === topic.subjectId &&
+      s.phaseId === topic.phaseId && s.taskId === taskId && (s.subtaskId || null) === subtaskId && s.date >= manualNextDate)) {
     nextDueDate = manualNextDate;
   } else {
     nextDueDate = addDaysToDateKey(lastActivityDateKey, effectiveInterval);
@@ -202,7 +208,9 @@ export function getDueRevisionTopics({
 
   const registerCandidate = (topic, subjectName) => {
     const id = topic.subtaskId || topic.taskId || topic.id;
-    if (!id || seenIds.has(id)) return;
+    const key = JSON.stringify([topic.subjectId, topic.phaseId, topic.taskId, id]);
+    if (!id || seenIds.has(key)) return;
+    seenIds.add(key);
     seenIds.add(id);
     candidateTopics.push({ ...topic, subjectName: topic.subjectName || subjectName });
   };
@@ -219,6 +227,7 @@ export function getDueRevisionTopics({
           for (const sub of task.subtasks) {
             registerCandidate({
               ...sub,
+              subtaskId: sub.id,
               taskId: task.id,
               taskName: task.name,
               subjectId: subject.id,
@@ -246,7 +255,7 @@ export function getDueRevisionTopics({
     if (id && !seenIds.has(id)) {
       seenIds.add(id);
       candidateTopics.push({
-        id,
+        id, subjectId: c.subjectId, phaseId: c.phaseId,
         taskId: c.taskId || id,
         subtaskId: c.subtaskId || null,
         name: c.name || c.taskName || 'Topic',

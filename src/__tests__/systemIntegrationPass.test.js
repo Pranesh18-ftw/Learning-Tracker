@@ -390,6 +390,7 @@ describe('Learning Tracker — System Integration Pass (One Reality, Many Views)
     }
     act(() => {
       capturedContext.commitFocusSession({
+        activityFinished: true,
         explainWithoutNotes: 'yes',
         durationMinutes: 20,
         notes: 'Verified capacitor electrostatic dynamics.'
@@ -470,6 +471,7 @@ describe('Learning Tracker — System Integration Pass (One Reality, Many Views)
     }
     act(() => {
       capturedContext.commitFocusSession({
+        activityFinished: true,
         notes: 'Exploration of dielectric permitivity and plate separation.',
         explainWithoutNotes: 'yes'
       });

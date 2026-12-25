@@ -146,7 +146,7 @@ const Onboarding = ({ onComplete, onStepChange }) => {
               </div>
 
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 font-sans leading-relaxed max-w-sm mx-auto">
-                A first-principles, distraction-free environment to track your true understanding, calibrated to your authentic weekly time reality.
+                Pick a topic, try one example, then check what you can explain without notes.
               </p>
             </div>
 
@@ -157,9 +157,9 @@ const Onboarding = ({ onComplete, onStepChange }) => {
                   <CheckCircle2 className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-slate-900 dark:text-white">Grounded Learning Records</h4>
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-white">Start with one task</h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 leading-normal mt-0.5">
-                    Track authentic learning progress, physical builds, and focus records without arbitrary gamification.
+                    Choose the guide on your dashboard for a step-by-step example.
                   </p>
                 </div>
               </div>
@@ -169,9 +169,9 @@ const Onboarding = ({ onComplete, onStepChange }) => {
                   <Clock className="w-4 h-4" />
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-slate-900 dark:text-white">Authentic Time Planning</h4>
+                  <h4 className="text-xs font-bold text-slate-900 dark:text-white">Use the time you have</h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 leading-normal mt-0.5">
-                    Plans adapt to your real weekdays, lab hours, and hardware constraints.
+                    Start with five minutes. Leave yourself a note about what to try next.
                   </p>
                 </div>
               </div>

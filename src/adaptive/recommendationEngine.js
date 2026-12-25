@@ -79,8 +79,8 @@ export function generateRecommendations({
         experimentTitle: 'Try 30-minute sessions for the next 5 sessions?',
         suggestedValue: 30,
         badge: 'Focus Experiment',
-        reason: 'Your recent 25–30 minute sessions have been completed more consistently with fewer interruptions.',
-        evidenceSummary: `${features.shortSessions.count} recent 30m sessions had ${Math.round(features.shortSessions.completionRate * 100)}% completion with minimal interruptions.`,
+        reason: 'Try a shorter block and compare how much you can recall afterward.',
+        evidenceSummary: 'Recorded sessions up to 35 minutes: ' + features.shortSessions.count + '. Sessions of 40 minutes or more: ' + features.longSessions.count + '.',
         expectedBenefit: 'Higher attention integrity and lower cognitive fatigue.',
         isAccepted: isAlreadyAccepted,
         experiment: {
@@ -95,7 +95,7 @@ export function generateRecommendations({
           rejectLabel: 'Keep current plan',
           whyLabel: 'Why?'
         },
-        whyExplanation: 'Evidence shows shorter 30-minute focus containers had fewer interruptions and higher completion compared to longer 45-minute blocks.'
+        whyExplanation: 'This is a trial. Your best duration is still uncertain.'
       });
     }
 
@@ -113,8 +113,10 @@ export function generateRecommendations({
         surface: 'NOW',
         title: 'Try placing companion phone out of reach?',
         badge: 'Environment',
-        reason: 'Your interruptions are elevated across sessions; placing the phone farther away or setting Do Not Disturb may protect your deep focus periods.',
-        evidenceSummary: `${features.environment?.distractionRate ? Math.round(features.environment.distractionRate * 100) : 50}% of recent sessions experienced phone app switches.`,
+        reason: 'If phone interruptions broke your concentration, try Do Not Disturb for one session.',
+        evidenceSummary: Number.isFinite(features.environment?.distractionRate)
+          ? Math.round(features.environment.distractionRate * 100) + '% of recent sessions included a recorded distraction.'
+          : 'No reliable interruption rate is available.',
         expectedBenefit: 'Reduces involuntary glances and maintains working memory.',
         isAccepted: isAlreadyAccepted,
         actions: {
@@ -123,7 +125,7 @@ export function generateRecommendations({
           rejectLabel: 'Keep current setup',
           whyLabel: 'Why?'
         },
-        whyExplanation: 'Observations across multiple sessions indicate app notifications or switches fragmented your attention, regardless of session length.'
+        whyExplanation: 'A phone event may be related to the task. Only change your setup if those events interrupted your work.'
       });
     }
 
@@ -140,8 +142,8 @@ export function generateRecommendations({
         surface: 'NOW',
         title: 'Welcome back. Let’s restore momentum.',
         badge: 'Momentum Recovery',
-        reason: `You've been away for ${hypo.recoveryGapDays} days. Instead of facing a pile of postponed work, completing 1 gentle milestone today restores consistency.`,
-        evidenceSummary: `Previous absences show that completing 1 small task immediately restores learning continuity.`,
+        reason: `You've been away for ${hypo.recoveryGapDays} days. Instead of facing a pile of postponed work, try one small step today.`,
+        evidenceSummary: 'Choose one manageable task to resume.',
         expectedBenefit: 'Regains momentum without overwhelm or guilt.',
         isAccepted: isAlreadyAccepted,
         actions: {
