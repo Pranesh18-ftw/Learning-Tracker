@@ -151,6 +151,7 @@ export function createLearnerContext(raw = {}) {
 
   return {
     goal,
+    language: typeof raw.language === 'string' ? raw.language.trim() : '',
     destination,
     targetDeliverables,
     currentLevel,

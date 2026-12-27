@@ -44,6 +44,8 @@ import {
 } from '../services/roadmapBridge/learnerContextModel';
 import {
   generateDeepResearchCharter,
+  generatePlannerPrompt,
+  RESEARCH_CHARTER_ENGINE_LABELS,
   generateConversionPrompt,
   RESEARCH_CHARTER_ENGINES
 } from '../services/roadmapBridge/researchCharter';
@@ -230,6 +232,8 @@ const UniversalRoadmapBridgeModal = ({
   const [weeklyHours, setWeeklyHours] = useState(10);
   const [constraints, setConstraints] = useState('');
   const [priorKnowledge, setPriorKnowledge] = useState('');
+  const [language, setLanguage] = useState('');
+  const [includeResearch, setIncludeResearch] = useState(false);
   const [showAdvancedContext, setShowAdvancedContext] = useState(false);
 
   // Step 2: Ingestion Input State
@@ -242,7 +246,7 @@ const UniversalRoadmapBridgeModal = ({
   const [importMode, setImportMode] = useState('append'); // 'append' | 'replace'
   const [importError, setImportError] = useState(null);
 
-  // Target AI Engine / Prompt Profile: Universal v3.0 (Claude/GPT/DeepSeek) vs Gemini Compact
+  // The provider choice changes the copied text. No API call is made.
   const [selectedEngine, setSelectedEngine] = useState(RESEARCH_CHARTER_ENGINES.UNIVERSAL_V3);
 
   // Dialog Accessibility (Focus trap, Escape key)
@@ -264,6 +268,7 @@ const UniversalRoadmapBridgeModal = ({
   const learnerContext = useMemo(() => {
     return createLearnerContext({
       goal,
+      language,
       destination,
       targetDeliverables,
       currentLevel,
@@ -280,6 +285,7 @@ const UniversalRoadmapBridgeModal = ({
     });
   }, [
     goal,
+    language,
     destination,
     targetDeliverables,
     currentLevel,
@@ -297,8 +303,15 @@ const UniversalRoadmapBridgeModal = ({
 
   // Generated Deep Research Charter
   const generatedCharter = useMemo(() => {
-    return generateDeepResearchCharter(learnerContext, selectedEngine);
-  }, [learnerContext, selectedEngine]);
+    const brief = {
+      ...learnerContext,
+      weeklyHours: Number(weeklyHours) > 0 ? Number(weeklyHours) : undefined,
+      targetHorizon: targetHorizon.trim()
+    };
+    return (includeResearch ? generateDeepResearchCharter : generatePlannerPrompt)(brief, selectedEngine);
+  }, [learnerContext, selectedEngine, includeResearch, weeklyHours, targetHorizon]);
+
+  useEffect(() => { setCopiedCharter(false); }, [generatedCharter]);
 
   // Live Normalization Analysis
   const normalizationReport = useMemo(() => {
@@ -325,72 +338,39 @@ const UniversalRoadmapBridgeModal = ({
         primarySubject.learnerContext?.destination ||
         '';
 
-      if (extractedGoal && !goal) {
+      if (typeof extractedGoal === 'string' && extractedGoal && !goal) {
         setGoal(extractedGoal);
       }
-      if (extractedDest && !destination) {
+      if (typeof extractedDest === 'string' && extractedDest && !destination) {
         setDestination(extractedDest);
       }
     }
   }, [normalizationReport, goal, destination]);
 
-  // Copy Charter to Clipboard
-  const handleCopyCharter = async () => {
+  const [copyError, setCopyError] = useState('');
+  async function copyPrompt(text, setCopied) {
+    setCopyError('');
     try {
-      if (navigator?.clipboard?.writeText) {
-        await navigator.clipboard.writeText(generatedCharter);
-      } else {
-        throw new Error('Clipboard API unavailable');
-      }
-      setCopiedCharter(true);
-      setTimeout(() => setCopiedCharter(false), 2500);
+      await navigator.clipboard.writeText(text);
     } catch {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
       try {
-        const textarea = document.createElement('textarea');
-        textarea.value = generatedCharter;
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        textarea.focus();
+        containerRef.current.appendChild(textarea);
         textarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textarea);
-        setCopiedCharter(true);
-        setTimeout(() => setCopiedCharter(false), 2500);
-      } catch (err) {
-        console.warn('Clipboard write error:', err);
+        if (!document.execCommand('copy')) throw new Error('Copy failed');
+      } catch {
+        setCopyError('Copy was blocked. Select the full prompt below and copy it manually.');
+        return;
+      } finally {
+        textarea.remove();
       }
     }
-  };
-
-  // Copy Conversion Prompt to Clipboard
-  const handleCopyConversionPrompt = async () => {
-    try {
-      if (navigator?.clipboard?.writeText) {
-        await navigator.clipboard.writeText(conversionPrompt);
-      } else {
-        throw new Error('Clipboard API unavailable');
-      }
-      setCopiedConversionPrompt(true);
-      setTimeout(() => setCopiedConversionPrompt(false), 2500);
-    } catch {
-      try {
-        const textarea = document.createElement('textarea');
-        textarea.value = conversionPrompt;
-        textarea.style.position = 'fixed';
-        textarea.style.opacity = '0';
-        document.body.appendChild(textarea);
-        textarea.focus();
-        textarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(textarea);
-        setCopiedConversionPrompt(true);
-        setTimeout(() => setCopiedConversionPrompt(false), 2500);
-      } catch (err) {
-        console.warn('Clipboard write error:', err);
-      }
-    }
-  };
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2500);
+  }
 
   // Load Demonstration Sample
   const handleLoadSample = (mode = 'markdown') => {
@@ -535,36 +515,24 @@ const UniversalRoadmapBridgeModal = ({
                   <span>Structured Curriculum & Study Plan Specification</span>
                 </p>
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                  Specify your exact study goals, dream milestone projects, and preferred tools below. Learning Tracker crafts a complete syllabus specification you can run in your research assistant or LLM, then paste the structured result directly into your tracker.
+                  Describe what you want to do on your own. Check the suggested level and schedule, then copy your prompt to the assistant you use. Leave out private details.
                 </p>
               </div>
 
-              {/* ── CURRICULUM ARCHITECTURE SPECTRUM ── */}
-              <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                  <span className="font-bold text-slate-800 dark:text-slate-200">
-                    Curriculum Architecture:
-                  </span>
-                  <span className="text-slate-600 dark:text-slate-400 font-medium">
-                    Model-Agnostic Specification (Gemini • OpenAI • Claude • DeepSeek)
-                  </span>
-                </div>
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                  <span className="px-2 py-0.5 rounded-md bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300">Practical Crafts & Arts</span>
-                  <span>↔</span>
-                  <span className="px-2 py-0.5 rounded-md bg-purple-100 dark:bg-purple-950/70 text-purple-800 dark:text-purple-300">Frontier Sciences</span>
-                </div>
+              <div className="rounded-xl p-3 text-sm bg-slate-100 dark:bg-slate-800">
+                <strong>Subject → Topic → Subtopic → Task</strong>
+                <p className="mt-1 text-xs">The subject is your field. A topic groups related skills. A subtopic is one skill. A task is something you can do and check.</p>
+                <p className="mt-1 text-xs">For example, Photography → Exposure → Shutter speed → Compare two photos of a moving object.</p>
               </div>
 
               {/* ── QUICK GOAL PRESETS ── */}
               <div className="space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                    Quick Goal Presets (One-click fill verified curriculum structure):
+                    Optional starting points
                   </span>
                   <span className="text-xs text-electric-600 dark:text-electric-400 font-bold">
-                    Click to load verified profile
+                    Choose one to fill the form
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -604,7 +572,7 @@ const UniversalRoadmapBridgeModal = ({
 
                 <div className="space-y-1.5">
                   <label htmlFor="learner-dest-input" className="block text-xs font-bold text-slate-700 dark:text-slate-200">
-                    Desired Destination / Capability Outcome
+                    What should you be able to do on your own?
                   </label>
                   <input
                     id="learner-dest-input"
@@ -621,7 +589,7 @@ const UniversalRoadmapBridgeModal = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label htmlFor="learner-deliverables-input" className="block text-xs font-bold text-slate-700 dark:text-slate-200">
-                    Target Deliverables & Milestones (What systems/projects must you build?)
+                    What would show you’ve learned it?
                   </label>
                   <input
                     id="learner-deliverables-input"
@@ -823,68 +791,37 @@ const UniversalRoadmapBridgeModal = ({
               </div>
 
               {/* ── AI ENGINE / PROMPT PROFILE SELECTOR ── */}
-              <div className="space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-300">
-                    Target AI Engine & Prompt Profile
-                  </span>
-                  <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
-                    Calibrated specifically for each model family
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => setSelectedEngine(RESEARCH_CHARTER_ENGINES.UNIVERSAL_V3)}
-                    className={`p-3.5 rounded-2xl border-2 text-left transition-all cursor-pointer ${
-                      selectedEngine === RESEARCH_CHARTER_ENGINES.UNIVERSAL_V3
-                        ? 'border-electric-500 bg-electric-50/70 dark:bg-electric-950/40 shadow-xs ring-1 ring-electric-500'
-                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-600'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <span className="text-sm">✨</span>
-                        <span>Claude 3.7 / Universal v3.0</span>
+              <label className="block text-xs font-bold">
+                Preferred language and reading level
+                <input value={language} onChange={e => setLanguage(e.target.value)}
+                  placeholder="e.g. Simple Tamil with technical terms in English"
+                  className="block mt-1.5 w-full px-3.5 py-2.5 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
+              </label>
+              <fieldset className="space-y-2.5">
+                <legend className="text-sm font-bold">Target AI Engine &amp; Prompt Profile</legend>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {Object.entries(RESEARCH_CHARTER_ENGINE_LABELS).map(([engine, label]) => (
+                    <button type="button" key={engine} aria-pressed={selectedEngine === engine}
+                      onClick={() => { setSelectedEngine(engine); setCopiedCharter(false); }}
+                      className={`p-3 text-left rounded-xl border-2 transition-colors ${selectedEngine === engine
+                        ? 'border-electric-500 bg-electric-50 dark:bg-electric-950/50'
+                        : 'border-slate-200 dark:border-slate-700'}`}>
+                      <span className="block text-sm font-bold">{label}</span>
+                      <span className="text-xs text-slate-600 dark:text-slate-300">
+                        {engine === RESEARCH_CHARTER_ENGINES.CLAUDE ? 'Separates instructions, learner details and examples with tags.'
+                          : engine === RESEARCH_CHARTER_ENGINES.GEMINI_COMPACT ? 'Puts constraints first and the final request last.'
+                          : 'For ChatGPT, Grok and other chat assistants.'}
                       </span>
-                      {selectedEngine === RESEARCH_CHARTER_ENGINES.UNIVERSAL_V3 && (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-electric-600 text-white font-bold">
-                          Active
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
-                      Full 15-phase research dossier + 6 evidence layers + canonical schema. Optimal for Claude 3.7 Sonnet, GPT-4o, and DeepSeek R1.
-                    </p>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setSelectedEngine(RESEARCH_CHARTER_ENGINES.GEMINI_COMPACT)}
-                    className={`p-3.5 rounded-2xl border-2 text-left transition-all cursor-pointer ${
-                      selectedEngine === RESEARCH_CHARTER_ENGINES.GEMINI_COMPACT
-                        ? 'border-emerald-500 bg-emerald-50/70 dark:bg-emerald-950/40 shadow-xs ring-1 ring-emerald-500'
-                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-600'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
-                        <span className="text-sm">⚡</span>
-                        <span>Gemini Deep Research (Compact)</span>
-                      </span>
-                      {selectedEngine === RESEARCH_CHARTER_ENGINES.GEMINI_COMPACT && (
-                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-600 text-white font-bold">
-                          Active
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-1 leading-relaxed">
-                      High-density token-optimized profile calibrated for Google Gemini to prevent output truncation while preserving 100% schema completeness.
-                    </p>
-                  </button>
+                    </button>
+                  ))}
                 </div>
-              </div>
+                {selectedEngine !== RESEARCH_CHARTER_ENGINES.CLAUDE && (
+                  <label className="flex items-center gap-2 text-xs">
+                    <input type="checkbox" checked={includeResearch} onChange={e => setIncludeResearch(e.target.checked)} />
+                    Include a detailed research report with sources alongside the plan
+                  </label>
+                )}
+              </fieldset>
 
               {/* Prompt Copy Card */}
               <div className="p-5 rounded-2xl bg-slate-900 text-white space-y-3.5 shadow-md">
@@ -892,25 +829,26 @@ const UniversalRoadmapBridgeModal = ({
                   <div className="flex items-center gap-2">
                     <Compass className="w-4 h-4 text-slate-300" />
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-300">
-                      Generated Curriculum Specification ({selectedEngine === RESEARCH_CHARTER_ENGINES.GEMINI_COMPACT ? 'Gemini Compact' : 'Universal v3.0'})
+                      {RESEARCH_CHARTER_ENGINE_LABELS[selectedEngine]} prompt
                     </span>
                   </div>
                   <button
                     type="button"
-                    onClick={handleCopyCharter}
+                    onClick={() => copyPrompt(generatedCharter, setCopiedCharter)}
                     className="btn-tactile-electric px-3.5 py-1.5 text-xs flex items-center gap-1.5 bg-electric-500 hover:bg-electric-400 cursor-pointer"
                   >
                     {copiedCharter ? <Check className="w-3.5 h-3.5 text-white" /> : <Copy className="w-3.5 h-3.5 text-white" />}
-                    <span>{copiedCharter ? 'Copied Prompt!' : 'Copy Specification'}</span>
+                    <span>{copiedCharter ? 'Copied Prompt!' : 'Copy prompt'}</span>
                   </button>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-slate-950 font-mono text-xs text-slate-300 max-h-36 overflow-y-auto whitespace-pre-line border border-slate-800 leading-relaxed">
-                  {generatedCharter.slice(0, 500)}...
+                {copyError && <p role="alert">{copyError}</p>}
+                <div tabIndex={0} className="p-3.5 rounded-xl bg-slate-950 font-mono text-xs text-slate-300 max-h-36 overflow-y-auto whitespace-pre-wrap break-words select-all border border-slate-800 leading-relaxed">
+                  {generatedCharter}
                 </div>
 
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Copy this prompt into your study assistant. It asks for exercises and feedback tailored to your goal. Paste the full JSON from its reply into Step 2 to keep the answer keys.
+                  Paste this prompt into your assistant. Answer any follow-up questions there. Copy the complete JSON from its final reply into Step 2, including the answer keys.
                 </p>
               </div>
             </div>
@@ -927,7 +865,7 @@ const UniversalRoadmapBridgeModal = ({
                     Paste the Course Outline, Syllabus, or Roadmap
                   </h3>
                   <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-                    Accepts Markdown checklists, course syllabi, JSON outlines, study notes, or raw paste. Extracts learning units, practice drills, and milestone projects automatically.
+                    Paste the complete reply or just its JSON. You can also paste a labelled outline. Check the names and tasks in the preview before importing.
                   </p>
                 </div>
 
@@ -962,9 +900,10 @@ const UniversalRoadmapBridgeModal = ({
                   placeholder={`Paste output from Claude, ChatGPT, Gemini, or DeepSeek here...
 
 Examples:
-- Markdown with '# Learning Arc', '## Module', and '- [ ] Subtask'
-- Deep Research Report with Phase 1 to Phase 12 findings
-- Canonical JSON or any other course/task JSON tree`}
+Subject: Photography
+Topic: Exposure
+Subtopic: Shutter speed
+- [ ] Compare two photos of a moving object`}
                   className="w-full h-64 p-4 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-mono text-slate-900 dark:text-white focus:outline-none focus:border-electric-500 shadow-inner"
                 />
 
@@ -995,6 +934,8 @@ Examples:
             <div className="space-y-6">
 
               {/* Extraction Confidence Matrix */}
+              <details>
+              <summary className="cursor-pointer font-semibold text-sm">View format and research details</summary>
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-300">
@@ -1104,12 +1045,13 @@ Examples:
                 </div>
               )}
 
-              {/* Extraction Warnings if any */}
+              </details>
+              {normalizationReport.errors.map(message => <p key={message} role="alert">{message}</p>)}
               {normalizationReport.warnings.length > 0 && (
                 <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 text-amber-900 dark:text-amber-200 text-xs space-y-1">
                   <div className="flex items-center gap-1.5 font-bold">
                     <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                    <span>Provenance & Quality Warnings:</span>
+                    <span>Check before importing</span>
                   </div>
                   <ul className="list-disc list-inside space-y-0.5 pl-2 font-semibold text-amber-800 dark:text-amber-300">
                     {normalizationReport.warnings.map((w, idx) => (
@@ -1125,23 +1067,24 @@ Examples:
                   <div className="flex items-center justify-between">
                     <div>
                       <h4 className="text-sm font-bold text-amber-400">
-                        Conversion Required: Useful Research Detected
+                        Reformat this reply
                       </h4>
                       <p className="text-xs text-slate-300">
-                        Your AI answer contains useful roadmap material, but it is not yet in an importable structure. Copy this targeted conversion prompt into your external AI to format it into actionable modules:
+                        Copy the repair prompt into your assistant. Paste its corrected JSON here and check the four levels again.
                       </p>
                     </div>
                     <button
                       type="button"
-                      onClick={handleCopyConversionPrompt}
+                      onClick={() => copyPrompt(conversionPrompt, setCopiedConversionPrompt)}
                       className="btn-tactile-electric px-3.5 py-2 text-xs flex items-center gap-1.5 shrink-0 bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold"
                     >
                       {copiedConversionPrompt ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                       <span>{copiedConversionPrompt ? 'Copied Prompt!' : 'Copy Conversion Prompt'}</span>
                     </button>
                   </div>
-                  <div className="p-3 rounded-xl bg-slate-950 font-mono text-[11px] text-slate-300 max-h-28 overflow-y-auto border border-slate-800">
-                    {conversionPrompt.slice(0, 400)}...
+                  {copyError && <p role="alert">{copyError}</p>}
+                  <div tabIndex={0} className="p-3 rounded-xl bg-slate-950 font-mono text-[11px] text-slate-300 max-h-28 overflow-y-auto whitespace-pre-wrap break-words select-all border border-slate-800">
+                    {conversionPrompt}
                   </div>
                 </div>
               )}
@@ -1152,23 +1095,26 @@ Examples:
                   {/* Summary Metric Pills */}
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="px-3 py-1 rounded-xl bg-electric-100 dark:bg-electric-950 text-electric-700 dark:text-electric-300 font-bold text-xs">
-                      {normalizationReport.summaryMetrics.arcCount} Learning Arcs
+                      Subjects · {normalizationReport.summaryMetrics.subjectCount}
+                    </span>
+                    <span className="px-3 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 font-bold text-xs">
+                      Topics · {normalizationReport.summaryMetrics.arcCount}
                     </span>
                     <span className="px-3 py-1 rounded-xl bg-blue-100 dark:bg-blue-950 text-blue-700 dark:text-blue-300 font-bold text-xs">
-                      {normalizationReport.summaryMetrics.moduleCount} Modules
+                      Subtopics · {normalizationReport.summaryMetrics.moduleCount}
                     </span>
                     {normalizationReport.summaryMetrics.learningUnitCount > 0 && (
                       <span className="px-3 py-1 rounded-xl bg-cyan-100 dark:bg-cyan-950 text-cyan-700 dark:text-cyan-300 font-bold text-xs">
-                        {normalizationReport.summaryMetrics.learningUnitCount} Learning Units (Knowledge)
+                        Concepts · {normalizationReport.summaryMetrics.learningUnitCount}
                       </span>
                     )}
                     {normalizationReport.summaryMetrics.doingTaskCount > 0 && (
                       <span className="px-3 py-1 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-700 dark:text-amber-300 font-bold text-xs">
-                        {normalizationReport.summaryMetrics.doingTaskCount} Doing Tasks (Application)
+                        Practice groups · {normalizationReport.summaryMetrics.doingTaskCount}
                       </span>
                     )}
                     <span className="px-3 py-1 rounded-xl bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-bold text-xs">
-                      {normalizationReport.summaryMetrics.subtaskCount} Subtasks
+                      Tasks · {normalizationReport.summaryMetrics.subtaskCount}
                     </span>
                     <p className="w-full text-sm text-slate-700 dark:text-slate-200">
                       {normalizationReport.summaryMetrics.practiceCount || 0} practice questions · {normalizationReport.summaryMetrics.rubricCount || 0} steps with self-review criteria.
@@ -1216,7 +1162,7 @@ Examples:
                       onClick={() => setPreviewTab('plan')}
                       className={`pb-2 transition-colors ${previewTab === 'plan' ? 'border-b-2 border-electric-600 text-electric-600 dark:text-electric-400' : 'text-slate-500'}`}
                     >
-                      Roadmap Structure ({normalizationReport.summaryMetrics.arcCount} Arcs)
+                      Plan by subject
                     </button>
                     <button
                       type="button"
@@ -1242,36 +1188,37 @@ Examples:
                       {normalizationReport.canonicalRoadmap.map((subj) => (
                         <div key={subj.id} className="space-y-2">
                           <h5 className="font-bold text-xs text-slate-800 dark:text-slate-200 uppercase tracking-wide">
-                            Track: {subj.name}
+                            Subject · {subj.name}
                           </h5>
                           {(subj.phases || []).map((phase, pIdx) => (
                             <div key={phase.id} className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 space-y-2">
                               <span className="font-bold text-xs text-electric-700 dark:text-electric-300">
-                                Phase {pIdx + 1}: {phase.name}
+                                Topic {pIdx + 1} · {phase.name}
                               </span>
                               <div className="pl-3 border-l-2 border-slate-200 dark:border-slate-700 space-y-1.5">
                                 {(phase.tasks || []).map((task) => (
                                   <div key={task.id} className="text-xs space-y-1">
                                     <div className="flex flex-wrap items-center gap-1.5">
-                                      <span className="font-semibold text-slate-800 dark:text-slate-200">• {task.name}</span>
+                                      <span className="font-semibold text-slate-800 dark:text-slate-200">Subtopic · {task.name}</span>
                                       {task.learningUnits?.length > 0 && (
                                         <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-cyan-50 dark:bg-cyan-950/50 text-cyan-700 dark:text-cyan-300 border border-cyan-200 dark:border-cyan-800">
-                                          {task.learningUnits.length} learn units
+                                          Concepts · {task.learningUnits.length}
                                         </span>
                                       )}
                                       {task.doingTasks?.length > 0 && (
                                         <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                                          {task.doingTasks.length} doing tasks
+                                          Practice groups · {task.doingTasks.length}
                                         </span>
                                       )}
                                       {task.subtasks?.length > 0 && (
-                                        <span className="text-slate-400 text-[11px]">({task.subtasks.length} subtasks)</span>
+                                        <span className="text-slate-500 text-[11px]">({task.subtasks.length} tasks)</span>
                                       )}
                                     </div>
-                                    {(task.subtasks?.length ? task.subtasks : [task]).map(step =>
+                                    {!task.subtasks?.length && <p>No separate tasks found. This subtopic is a single activity.</p>}
+                                    {(task.subtasks?.length ? task.subtasks : [task]).map((step, index) =>
                                       (step.practiceQuestions?.length || step.practiceRubric) ? (
                                         <details key={step.id} className="p-2 break-words">
-                                          <summary className="cursor-pointer">{step.name} · {step.practiceQuestions?.length || 0} questions</summary>
+                                          <summary className="cursor-pointer">{task.subtasks?.length ? `Task ${index + 1} · ${step.name}` : 'Practice'} · {step.practiceQuestions?.length || 0} questions</summary>
                                           <p>{step.practiceRubric}</p>
                                           {step.practiceQuestions?.map(q => <div className="my-2" key={q.id}>
                                             <strong>{q.prompt}</strong>
@@ -1279,7 +1226,7 @@ Examples:
                                             <p>{q.explanation}</p>
                                           </div>)}
                                         </details>
-                                      ) : null)}
+                                      ) : task.subtasks?.length ? <p key={step.id} className="pl-2 break-words">Task {index + 1} · {step.name}</p> : null)}
                                   </div>
                                 ))}
                               </div>
@@ -1570,11 +1517,11 @@ Examples:
               {normalizationReport?.canonicalRoadmap?.[0] && (
                 <div className="p-3.5 bg-slate-100/80 dark:bg-slate-800/80 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div className="font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <span className="text-electric-600 dark:text-electric-400 font-black">Incoming Track:</span>
-                    <span>{normalizationReport.canonicalRoadmap[0].name}</span>
+                    <span className="text-electric-600 dark:text-electric-400 font-black">Subjects</span>
+                    <span>{normalizationReport.canonicalRoadmap.map(s => s.name).join(', ')}</span>
                   </div>
                   <div className="text-slate-500 font-mono text-[11px]">
-                    {normalizationReport.summaryMetrics.arcCount || 0} arcs · {normalizationReport.summaryMetrics.moduleCount || 0} modules · {normalizationReport.summaryMetrics.subtaskCount || 0} steps
+                    {normalizationReport.summaryMetrics.arcCount || 0} topics · {normalizationReport.summaryMetrics.moduleCount || 0} subtopics · {normalizationReport.summaryMetrics.subtaskCount || 0} tasks
                   </div>
                 </div>
               )}
@@ -1658,7 +1605,6 @@ Examples:
               <button
                 type="button"
                 onClick={() => setCurrentStep(STEPS.INPUT)}
-                disabled={!goal.trim()}
                 className="btn-tactile-electric px-5 py-2 text-xs flex items-center gap-1.5 disabled:opacity-50"
               >
                 <span>Continue to AI Output</span>

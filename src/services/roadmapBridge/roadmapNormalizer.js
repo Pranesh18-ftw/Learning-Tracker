@@ -1,4 +1,6 @@
 import { practiceFields } from '../../utils/practiceChecks';
+import { actionKeys, hasPlanTree, readLabelledOutline, readPlanTree } from './plannerHierarchy';
+import { plannerExample } from './researchCharter';
 /**
  * roadmapNormalizer.js
  *
@@ -54,9 +56,6 @@ const MAX_PAYLOAD_BYTES = 5 * 1024 * 1024; // 5 MB safety limit
 
 // ── SYNONYM DICTIONARIES (v2.1 / v2.3) ──
 
-const PHASE_SYNONYMS = ['learningArcs', 'phases', 'arcs', 'tracks', 'stages', 'milestones', 'levels', 'parts', 'weeks', 'chapters', 'units'];
-const MODULE_SYNONYMS = ['modules', 'tasks', 'lessons', 'units', 'topics', 'sessions', 'drills', 'recipes', 'exercises', 'practices', 'challenges', 'assignments', 'theorems', 'investigations'];
-const SUBTASK_SYNONYMS = ['subtasks', 'steps', 'items', 'actions', 'procedures', 'checklists', 'drills', 'activities', 'takes'];
 const LEARNING_UNIT_SYNONYMS = ['learningUnits', 'learningObjectives', 'concepts', 'understandings', 'knowledgeUnits', 'foundations', 'coreTheories', 'insights', 'principles', 'keyConcepts', 'mentalModels', 'theories'];
 const DOING_TASK_SYNONYMS = ['doingTasks', 'exercises', 'activities', 'practiceActivities', 'implementations', 'practicums', 'investigations', 'analyses', 'applications', 'derivations', 'sourceCriticisms', 'fieldwork', 'drills', 'challenges', 'labs', 'proofs', 'experiments', 'builds'];
 const COMPETENCY_SYNONYMS = ['competencies', 'skills', 'capabilities', 'proficiencies'];
@@ -185,8 +184,9 @@ export function extractBestJsonFromText(text) {
   }
 
   // Strategy 2: If code blocks did not yield a rich roadmap, scan for un-fenced balanced JSON
-  if (candidates.length === 0 || !candidates.some(c => c.learningArcs || c.phases || c.subjects)) {
+  if (!candidates.some(hasPlanTree)) {
     const markers = [
+      /"(?:subjects?|subject[ _-]?name|course[s]?|topics|learning[ _-]?arcs|roadmap|curriculum|study[ _-]?plan)"\s*:/i,
       /"schemaVersion"\s*:/,
       /"learningArcs"\s*:/,
       /"subjects"\s*:/,
@@ -249,9 +249,7 @@ export function extractBestJsonFromText(text) {
     if (!cand || typeof cand !== 'object') return 0;
     let score = 0;
     if (cand.schemaVersion) score += 20;
-    if (Array.isArray(cand.learningArcs) && cand.learningArcs.length > 0) score += 60;
-    if (Array.isArray(cand.phases) && cand.phases.length > 0) score += 60;
-    if (Array.isArray(cand.subjects) && cand.subjects.length > 0) score += 60;
+    if (hasPlanTree(cand)) score += 100;
     if (cand.fieldIntelligence) score += 30;
     if (Array.isArray(cand.projects) && cand.projects.length > 0) score += 15;
     if (cand.adaptationRules) score += 10;
@@ -852,7 +850,7 @@ function extractDoingTasks(moduleObj) {
       task.do ||
       `Task ${idx + 1}`
     );
-    const rawSubtasks = Array.isArray(task.subtasks) ? task.subtasks : resolveField(task, SUBTASK_SYNONYMS, []);
+    const rawSubtasks = Array.isArray(task.subtasks) ? task.subtasks : resolveField(task, actionKeys, []);
     return {
       id: task.id || `dt-${idx + 1}`,
       name,
@@ -1517,17 +1515,14 @@ function parseMarkdownRoadmap(markdownText) {
 /**
  * Normalizes raw external JSON or parsed object using synonym dictionaries.
  */
-function normalizeJsonObject(obj, defaultSubjectName) {
-  if (!obj || typeof obj !== 'object') return null;
+function normalizeJsonObject(input, defaultSubjectName, warnings) {
+  if (!input || typeof input !== 'object') return null;
+  const { multi, subjects, data } = readPlanTree(input, warnings);
+  if (multi) return { isMultiSubject: true, subjects, learnerContext: data.learnerContext || {} };
+  return subjects.length ? normalizeSubject(subjects[0], defaultSubjectName) : null;
+}
 
-  if (Array.isArray(obj)) {
-    return {
-      isMultiSubject: true,
-      subjects: obj,
-      fieldIntelligence: extractFieldIntelligence(obj[0]),
-      learnerContext: obj[0]?.learnerContext || {}
-    };
-  }
+function normalizeSubject(obj, defaultSubjectName, prefix = '') {
 
   const fieldIntelligence = extractFieldIntelligence(obj);
   const learnerContext = obj.learnerContext || {};
@@ -1542,64 +1537,14 @@ function normalizeJsonObject(obj, defaultSubjectName) {
   const learningMissions = Array.isArray(obj.learningMissions) ? obj.learningMissions : [];
   const adaptationRules = extractAdaptationRules(obj);
 
-  let rawPhases = [];
-  for (const key of PHASE_SYNONYMS) {
-    if (Array.isArray(obj[key])) {
-      rawPhases = obj[key];
-      break;
-    }
-  }
-
-  if (rawPhases.length === 0) {
-    if (Array.isArray(obj.modules) && obj.modules.every(m => Array.isArray(m.tasks) || Array.isArray(m.lessons))) {
-      rawPhases = obj.modules;
-    } else if (Array.isArray(obj.subjects)) {
-      return {
-        isMultiSubject: true,
-        subjects: obj.subjects,
-        fieldIntelligence,
-        learnerContext
-      };
-    }
-  }
-
-  const phases = rawPhases.map((phase, pIdx) => {
-    const phaseName = sanitizeText(phase.name || phase.title || phase.stageName || phase.trackName || phase.arcName || phase.phaseName || `Phase ${pIdx + 1}`);
-
-    // Resolve module/task array from synonyms
-    let rawTasks = [];
-    for (const key of MODULE_SYNONYMS) {
-      if (Array.isArray(phase[key])) {
-        rawTasks = phase[key];
-        break;
-      }
-    }
-
-    const tasks = rawTasks.map((task, tIdx) => {
-      const taskName = sanitizeText(task.name || task.title || task.topic || task.unitName || task.moduleName || task.taskName || task.lessonName || task.concept || `Task ${tIdx + 1}`);
-
-      // Resolve subtask array from synonyms
-      let rawSubtasks = [];
-      for (const key of SUBTASK_SYNONYMS) {
-        if (Array.isArray(task[key])) {
-          rawSubtasks = task[key];
-          break;
-        }
-      }
-
-      // If no direct subtasks, harvest from doingTasks if present
-      if (rawSubtasks.length === 0 && Array.isArray(task.doingTasks)) {
-        task.doingTasks.forEach(dt => {
-          if (Array.isArray(dt.subtasks)) {
-            rawSubtasks.push(...dt.subtasks);
-          }
-        });
-      }
-
-      const subtasks = rawSubtasks.map((st, sIdx) => {
+  const phases = obj.phases.map((phase, pIdx) => {
+    const phaseName = sanitizeText(phase.name) || `Topic ${pIdx + 1}`;
+    const tasks = phase.tasks.map((task, tIdx) => {
+      const taskName = sanitizeText(task.name) || `Subtopic ${tIdx + 1}`;
+      const subtasks = task.subtasks.map((st, sIdx) => {
         const subName = typeof st === 'string' ? sanitizeText(st) : sanitizeText(st.name || st.title || `Step ${sIdx + 1}`);
         return {
-          id: `sub-${pIdx + 1}-${tIdx + 1}-${sIdx + 1}`,
+          id: typeof st.id === 'string' && st.id.trim() ? st.id.trim() : `sub-${prefix}${pIdx + 1}-${tIdx + 1}-${sIdx + 1}`,
           name: subName || `Action ${sIdx + 1}`,
           ...practiceFields(st),
           completed: false,
@@ -1612,7 +1557,7 @@ function normalizeJsonObject(obj, defaultSubjectName) {
       const taskDoingTasks = extractDoingTasks(task);
 
       return {
-        id: task.id || `task-${pIdx + 1}-${tIdx + 1}`,
+        id: task.id || `task-${prefix}${pIdx + 1}-${tIdx + 1}`,
         name: taskName,
         ...practiceFields(task),
         subtasks,
@@ -1634,7 +1579,7 @@ function normalizeJsonObject(obj, defaultSubjectName) {
     });
 
     return {
-      id: phase.id || `phase-${pIdx + 1}`,
+      id: phase.id || `phase-${prefix}${pIdx + 1}`,
       name: phaseName,
       purpose: phase.purpose || phase.description || null,
       capabilitiesDeveloped: Array.isArray(phase.capabilitiesDeveloped) ? phase.capabilitiesDeveloped : (Array.isArray(phase.capabilities) ? phase.capabilities : []),
@@ -1709,6 +1654,21 @@ function normalizeJsonObject(obj, defaultSubjectName) {
  * @returns {Object} Comprehensive normalization and validation report
  */
 export function normalizeRoadmapInput(rawInput, learnerContextInput = {}) {
+  // A partial paste is re-parsed on every edit. Keep malformed external
+  // structures out of the importer and let the learner correct the text.
+  try {
+    return parseRoadmapInput(rawInput, learnerContextInput);
+  } catch {
+    return {
+      success: false, format: FORMAT_TYPES.UNKNOWN, canImportDirectly: false,
+      needsConversion: typeof rawInput === 'string' && rawInput.length <= MAX_PAYLOAD_BYTES,
+      errors: ['This reply contains an unreadable section. Check the JSON or paste a labelled outline.'],
+      warnings: [], canonicalRoadmap: [], confidence: {}, summaryMetrics: {}
+    };
+  }
+}
+
+function parseRoadmapInput(rawInput, learnerContextInput) {
   const learnerContext = createLearnerContext(learnerContextInput);
   const warnings = [];
   const errors = [];
@@ -1729,7 +1689,14 @@ export function normalizeRoadmapInput(rawInput, learnerContextInput = {}) {
   }
 
   // 2. Format detection
-  const text = typeof rawInput === 'string' ? rawInput : JSON.stringify(rawInput);
+  const text = typeof rawInput === 'string' ? rawInput : JSON.stringify(rawInput) || '';
+  if (text.includes(plannerExample)) {
+    return {
+      success: false, format: FORMAT_TYPES.UNKNOWN, canImportDirectly: false, needsConversion: false,
+      errors: ['This includes the prompt example. Paste only the assistant’s finished plan.'],
+      warnings: [], canonicalRoadmap: [], confidence: {}, summaryMetrics: {}
+    };
+  }
   const detectedFormat = detectFormat(text);
 
   let parsedData = null;
@@ -1743,12 +1710,12 @@ export function normalizeRoadmapInput(rawInput, learnerContextInput = {}) {
       }
     }
     if (rawObj) {
-      parsedData = normalizeJsonObject(rawObj, learnerContext.goal || 'Imported Pathway');
+      parsedData = normalizeJsonObject(rawObj, learnerContext.goal || 'Imported Pathway', warnings);
     }
   } else if (detectedFormat === FORMAT_TYPES.MIXED_AI_RESPONSE) {
     const bestJson = extractBestJsonFromText(text);
     if (bestJson) {
-      parsedData = normalizeJsonObject(bestJson, learnerContext.goal || 'Imported Pathway');
+      parsedData = normalizeJsonObject(bestJson, learnerContext.goal || 'Imported Pathway', warnings);
     } else {
       const jsonBlockRegex = /```(?:json)?\s*([\s\S]*?)\s*```/i;
       const match = jsonBlockRegex.exec(text);
@@ -1761,7 +1728,7 @@ export function normalizeRoadmapInput(rawInput, learnerContextInput = {}) {
           }
         }
         if (candidateJson) {
-          parsedData = normalizeJsonObject(candidateJson, learnerContext.goal || 'Imported Pathway');
+          parsedData = normalizeJsonObject(candidateJson, learnerContext.goal || 'Imported Pathway', warnings);
         }
       }
     }
@@ -1770,9 +1737,14 @@ export function normalizeRoadmapInput(rawInput, learnerContextInput = {}) {
   // If still not parsed (e.g. detected as RESEARCH_REPORT, MARKDOWN, or FREEFORM_TEXT, but containing embedded or un-fenced JSON)
   if (!parsedData) {
     const fallbackJson = extractBestJsonFromText(text);
-    if (fallbackJson && (fallbackJson.learningArcs || fallbackJson.phases || fallbackJson.subjects)) {
-      parsedData = normalizeJsonObject(fallbackJson, learnerContext.goal || 'Imported Pathway');
+    if (fallbackJson && hasPlanTree(fallbackJson)) {
+      parsedData = normalizeJsonObject(fallbackJson, learnerContext.goal || 'Imported Pathway', warnings);
     }
+  }
+
+  if (!parsedData) {
+    const labelled = readLabelledOutline(text);
+    if (labelled) parsedData = normalizeJsonObject(labelled, learnerContext.goal, warnings);
   }
 
   // If still not parsed or detected as Markdown / Report / Freeform
@@ -1796,48 +1768,15 @@ export function normalizeRoadmapInput(rawInput, learnerContextInput = {}) {
   let canonicalRoadmap = [];
 
   if (parsedData.isMultiSubject && Array.isArray(parsedData.subjects)) {
-    canonicalRoadmap = parsedData.subjects.map((s, idx) => ({
-      id: s.id || `subj-${idx + 1}`,
-      name: sanitizeText(s.name || `Track ${idx + 1}`),
-      phases: (s.phases || []).map((p, pIdx) => ({
-        id: p.id || `phase-${idx + 1}-${pIdx + 1}`,
-        name: sanitizeText(p.name || `Phase ${pIdx + 1}`),
-        purpose: p.purpose || p.description || null,
-        capabilitiesDeveloped: Array.isArray(p.capabilitiesDeveloped) ? p.capabilitiesDeveloped : (Array.isArray(p.capabilities) ? p.capabilities : []),
-        whyThisAreaMatters: p.whyThisAreaMatters || p.whyItMatters || null,
-        importantConcepts: Array.isArray(p.importantConcepts) ? p.importantConcepts : [],
-        associatedProjects: Array.isArray(p.associatedProjects) ? p.associatedProjects : [],
-        relevantResearchFindings: Array.isArray(p.relevantResearchFindings) ? p.relevantResearchFindings : [],
-        prerequisites: Array.isArray(p.prerequisites) ? p.prerequisites : [],
-        tasks: (p.tasks || []).map((t, tIdx) => ({
-          id: t.id || `task-${idx + 1}-${pIdx + 1}-${tIdx + 1}`,
-          name: sanitizeText(t.name || `Task ${tIdx + 1}`),
-          ...practiceFields(t),
-          subtasks: (t.subtasks || []).map((st, sIdx) => ({
-            ...practiceFields(st),
-            id: st.id || `sub-${idx + 1}-${pIdx + 1}-${tIdx + 1}-${sIdx + 1}`,
-            name: typeof st === 'string' ? sanitizeText(st) : sanitizeText(st.name || `Step ${sIdx + 1}`),
-            completed: false,
-            completedAt: null
-          })),
-          learningUnits: extractLearningUnits(t),
-          doingTasks: extractDoingTasks(t),
-          whyItMatters: t.whyItMatters || t.importance || t.reason || null,
-          depth: t.depth || t.learningDepth || null,
-          practicalFailureModes: Array.isArray(t.practicalFailureModes) ? t.practicalFailureModes : (Array.isArray(t.failureModes) ? t.failureModes : []),
-          highLeverageConcepts: Array.isArray(t.highLeverageConcepts) ? t.highLeverageConcepts : [],
-          sourceRoadmapInfluences: Array.isArray(t.sourceRoadmapInfluences) ? t.sourceRoadmapInfluences : [],
-          consequences: Array.isArray(t.consequences) ? t.consequences : [],
-          evidenceExpected: t.evidenceExpected || t.evidence || null,
-          isOptional: Boolean(t.isOptional || t.optional),
-          completed: false,
-          completedAt: null
-        }))
-      })),
-      fieldIntelligence: extractFieldIntelligence(s),
-      learnerContext: s.learnerContext || learnerContext,
-      adaptationRules: extractAdaptationRules(s)
-    }));
+    canonicalRoadmap = parsedData.subjects.map((subject, index) => {
+      const { subjectName, isMultiSubject, ...plan } = normalizeSubject(subject, `Subject ${index + 1}`, `${index + 1}-`);
+      return {
+        ...plan,
+        id: subject.id || `subj-${index + 1}`,
+        name: subjectName,
+        learnerContext: { ...learnerContext, ...parsedData.learnerContext, ...plan.learnerContext }
+      };
+    });
   } else {
     // Single Subject
     const subjectId = `subj-imported-${Date.now().toString(36)}`;
@@ -2053,10 +1992,10 @@ export function normalizeRoadmapInput(rawInput, learnerContextInput = {}) {
 
   const hasImportableRoadmap = totalArcs > 0 && totalModules > 0;
   const canImportDirectly = hasImportableRoadmap;
-  const needsConversion = !hasImportableRoadmap && (totalFrontier > 0 || totalSources > 0 || text.length > 200);
+  const needsConversion = !hasImportableRoadmap && (totalFrontier > 0 || totalSources > 0 || text.length > 200 || totalArcs > 0);
 
   if (!hasImportableRoadmap && !needsConversion) {
-    errors.push('No actionable learning arcs or modules could be extracted from input.');
+    errors.push('No topics and subtopics found. Paste the complete plan or label each subject, topic, subtopic and task.');
   }
 
   return {

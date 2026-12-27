@@ -220,7 +220,8 @@ describe('Topbar Domain Selector & RoadmapPage Resilience', () => {
     expect(geminiPrompt).toContain('OUTPUT 2: one valid app JSON');
   });
 
-  test('UniversalRoadmapBridgeModal provides working engine selector between Claude v3.0 and Gemini Compact', async () => {
+  test('copies three learner prompts, previews all four levels and imports even tasks without quizzes', async () => {
+    const importPlan = jest.fn(() => true);
     await act(async () => {
       root.render(
         <RoadmapProvider initialSubjects={[]}>
@@ -228,27 +229,47 @@ describe('Topbar Domain Selector & RoadmapPage Resilience', () => {
             isOpen={true}
             initialStep={1}
             onClose={jest.fn()}
-            onImport={jest.fn()}
+            onImport={importPlan}
           />
         </RoadmapProvider>
       );
     });
 
     expect(container.textContent).toContain('Target AI Engine & Prompt Profile');
-    expect(container.textContent).toContain('Claude 3.7 / Universal v3.0');
-    expect(container.textContent).toContain('Gemini Deep Research (Compact)');
-
-    // Default is Universal v3.0
-    expect(container.textContent).toContain('Generated Curriculum Specification (Universal v3.0)');
-
-    // Switch to Gemini Compact
-    const geminiBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Gemini Deep Research'));
-    expect(geminiBtn).toBeTruthy();
-
-    await act(async () => {
-      geminiBtn.click();
+    const buttons = () => Array.from(container.querySelectorAll('button'));
+    const click = async text => act(async () => {
+      buttons().find(b => b.textContent.includes(text)).click();
     });
-
-    expect(container.textContent).toContain('Generated Curriculum Specification (Gemini Compact)');
+    const type = async (element, value) => act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(element), 'value').set.call(element, value);
+      element.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    try {
+      await type(container.querySelector('#learner-goal-input'), 'Learn ocean navigation');
+      await type(container.querySelector('input[placeholder*="Tamil"]'), 'Tamil');
+      for (const [label, marker] of [['Universal', '# Learner brief'], ['Claude', '<learner_context>'], ['Gemini', '# Actual learner brief']]) {
+        await click(label);
+        expect(container.querySelector('[aria-pressed="true"]').textContent).toContain(label);
+        await click('Copy prompt');
+        const prompt = writeText.mock.calls[writeText.mock.calls.length - 1][0];
+        for (const value of [marker, 'Learn ocean navigation', 'Tamil', 'practiceRubric']) expect(prompt).toContain(value);
+      }
+      await click('Continue to AI Output');
+      await type(container.querySelector('textarea'), JSON.stringify({ subject: 'Sailing', topics: [
+        { topic: 'Navigation', sub_topics: [{ lesson: 'Bearings', tasks: ['Plot a course', 'Compare bearings'] }] }
+      ] }));
+      await click('Analyze & Preview');
+      for (const text of ['Subject · Sailing', 'Topic 1 · Navigation', 'Subtopic · Bearings', 'Task 1 · Plot a course', 'Task 2 · Compare bearings']) {
+        expect(container.textContent).toContain(text);
+      }
+      await click('Import Roadmap as Plan');
+      expect(importPlan.mock.calls[0][0][0].phases[0].tasks[0].subtasks.map(s => s.name)).toEqual(['Plot a course', 'Compare bearings']);
+    } finally {
+      if (original) Object.defineProperty(navigator, 'clipboard', original);
+      else delete navigator.clipboard;
+    }
   });
 });
