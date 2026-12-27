@@ -5,15 +5,12 @@ import { RoadmapProvider, useRoadmap } from '../context/RoadmapContext';
 import {
   safeStorageGet,
   safeStorageSet,
-  safeStorageRemove,
   safeStorageInspect,
-  safeStorageQuarantine,
-  safeStorageClear,
   STORAGE_STATUS,
   getQuarantinedKeys,
   getQuarantinedData
 } from '../utils/storage';
-import { enqueueMutation, clearOutbox, getOutbox, OUTBOX_STORAGE_KEY } from '../services/syncEngine';
+import { enqueueMutation, getOutbox, OUTBOX_STORAGE_KEY } from '../services/syncEngine';
 import { SYNC_ENTITY_TYPES, SYNC_OPERATIONS } from '../shared/accountSyncProtocol';
 import { signOutUser } from '../services/authService';
 

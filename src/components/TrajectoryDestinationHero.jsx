@@ -63,11 +63,11 @@ const TrajectoryDestinationHero = ({
   const activeTrajectoryId = destination.activeTrajectoryId || 'primary';
 
   const [isEditing, setIsEditing] = useState(false);
-  const [primaryRole, setPrimaryRole] = useState(destination.primaryRole || 'Embedded Systems Internship');
-  const [statement, setStatement] = useState(destination.statement || 'I want to become genuinely capable of building embedded systems.');
-  const [targetTimeline, setTargetTimeline] = useState(destination.targetTimeline || '2027 Placement');
-  const [organization, setOrganization] = useState(destination.organization || 'Tier-1 Core Engineering');
-  const [industry, setIndustry] = useState(destination.industry || 'Consumer Hardware & Robotics');
+  const [primaryRole, setPrimaryRole] = useState(destination.primaryRole || '');
+  const [statement, setStatement] = useState(destination.statement || '');
+  const [targetTimeline, setTargetTimeline] = useState(destination.targetTimeline || '');
+  const [organization, setOrganization] = useState(destination.organization || '');
+  const [industry, setIndustry] = useState(destination.industry || '');
   const [mode, setMode] = useState(destination.mode || 'career');
   const [promoteToPrimary, setPromoteToPrimary] = useState(false);
 
@@ -76,18 +76,18 @@ const TrajectoryDestinationHero = ({
   const [newRole, setNewRole] = useState('');
   const [newStatement, setNewStatement] = useState('');
   const [newTimeline, setNewTimeline] = useState('6 Months');
-  const [newIndustry, setNewIndustry] = useState('Consumer Hardware & Robotics');
-  const [newOrg, setNewOrg] = useState('Tier-1 Core Engineering');
+  const [newIndustry, setNewIndustry] = useState('');
+  const [newOrg, setNewOrg] = useState('');
   const [newMode, setNewMode] = useState('career');
   const [newIsPrimary, setNewIsPrimary] = useState(false);
 
   // Keep state in sync if parent changes active trajectory
   useEffect(() => {
-    setPrimaryRole(destination.primaryRole || 'Embedded Systems Internship');
-    setStatement(destination.statement || 'I want to become genuinely capable of building embedded systems.');
-    setTargetTimeline(destination.targetTimeline || '2027 Placement');
-    setOrganization(destination.organization || 'Tier-1 Core Engineering');
-    setIndustry(destination.industry || 'Consumer Hardware & Robotics');
+    setPrimaryRole(destination.primaryRole || '');
+    setStatement(destination.statement || '');
+    setTargetTimeline(destination.targetTimeline || '');
+    setOrganization(destination.organization || '');
+    setIndustry(destination.industry || '');
     setMode(destination.mode || 'career');
     setPromoteToPrimary(false);
   }, [destination]);
@@ -155,8 +155,8 @@ const TrajectoryDestinationHero = ({
       setPrimaryRole(selected.role);
       setStatement(selected.statement);
       setTargetTimeline(selected.timeline);
-      setOrganization(selected.organization || 'Tier-1 Core Engineering');
-      setIndustry(selected.industry || 'Consumer Hardware & Robotics');
+      setOrganization(selected.organization || '');
+      setIndustry(selected.industry || '');
       setMode(selected.mode || 'career');
       setPromoteToPrimary(false);
 
@@ -209,8 +209,8 @@ const TrajectoryDestinationHero = ({
     setNewRole('');
     setNewStatement('');
     setNewTimeline('6 Months');
-    setNewIndustry('Consumer Hardware & Robotics');
-    setNewOrg('Tier-1 Core Engineering');
+    setNewIndustry('');
+    setNewOrg('');
     setNewMode('career');
     setNewIsPrimary(false);
   };
@@ -280,7 +280,7 @@ const TrajectoryDestinationHero = ({
                   </span>
 
                   <span className="opacity-95 font-sans font-medium max-w-[180px] sm:max-w-[220px] truncate">
-                    {traj.role}
+                    {traj.role || 'Set a goal'}
                   </span>
                 </button>
 
@@ -579,7 +579,7 @@ const TrajectoryDestinationHero = ({
             </div>
 
             <div className="flex items-center gap-2 text-slate-600 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/80 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 mt-1">
-              <span className="font-semibold text-emerald-600 dark:text-emerald-400">{demonstratedCount} Demonstrated</span>
+              <span className="font-semibold text-emerald-600 dark:text-emerald-400">{demonstratedCount} with spaced checks</span>
               <span>·</span>
               <span className="font-semibold text-amber-600 dark:text-amber-400">{developingCount} Developing</span>
             </div>

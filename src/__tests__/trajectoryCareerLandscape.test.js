@@ -10,9 +10,7 @@ import {
   updateTrajectoryDestination,
   addTrajectoryInterest,
   removeTrajectoryInterest,
-  setPrimaryTrajectory,
-  ROLE_CAPABILITY_CLUSTERS,
-  CAPABILITY_STATUSES
+  setPrimaryTrajectory
 } from '../utils/trajectoryResolver';
 
 describe('Trajectory & Career Engine — trajectoryResolver', () => {
@@ -20,11 +18,11 @@ describe('Trajectory & Career Engine — trajectoryResolver', () => {
     localStorage.clear();
   });
 
-  test('resolveTrajectoryDestination returns grounded default destination', () => {
+  test('an empty profile has no preselected career goal', () => {
     const dest = resolveTrajectoryDestination();
     expect(dest.primaryRole).toBeDefined();
-    expect(dest.targetRole).toContain('Embedded Systems');
-    expect(dest.statement).toContain('real embedded systems');
+    expect(dest.targetRole).toBe('');
+    expect(dest.statement).toBe('');
     expect(dest.targetTimeline).toBeDefined();
   });
 
@@ -132,10 +130,10 @@ describe('Trajectory & Career Engine — trajectoryResolver', () => {
     expect(analogCap.evidence.some(e => e.includes('Temperature Monitor') || e.includes('practical') || e.includes('Verified'))).toBe(true);
   });
 
-  test('developing areas are limited to 1-3 items to prevent deficit overwhelm', () => {
+  test('developing areas are empty until the learner adds a topic', () => {
     const capabilityData = resolveCapabilityMap([], []);
     expect(capabilityData.developingAreas.length).toBeLessThanOrEqual(3);
-    expect(capabilityData.developingAreas.length).toBeGreaterThanOrEqual(1);
+    expect(capabilityData.developingAreas).toEqual([]);
   });
 
   test('resolvePlacementExpectations returns 5 grounded employer evaluation pillars', () => {
@@ -170,15 +168,16 @@ describe('Trajectory & Career Engine — trajectoryResolver', () => {
     expect(areas).toContain('Working Engineering Projects');
     expect(areas).toContain('Technical Communication & Documentation');
 
-    // Projects pillar should be marked demonstrated given the completed project
+    // Marking a project complete records practice
     const projectItem = expectations.find(e => e.id === 'projects');
-    expect(projectItem.statusKey).toBe('DEMONSTRATED');
+    expect(projectItem.statusKey).toBe('PRACTICED');
     expect(projectItem.evidence).toContain('Temperature Monitor Project');
   });
 
   test('multi-trajectory switching works seamlessly and persists organization and industry', () => {
     updateTrajectoryDestination({
-      activeTrajectoryId: 'secondary',
+      action: 'ADD_TRAJECTORY',
+      id: 'secondary',
       role: 'Master\'s in Robotics & Control',
       timeline: '2028 Fall',
       organization: 'MIT Robotics Lab',
@@ -269,7 +268,7 @@ describe('Trajectory & Career Engine — trajectoryResolver', () => {
 
     const unifiedDest = resolveTrajectoryDestination(mockMultiDomain, null);
     expect(unifiedDest.activeTrajectoryId).toBe('unified');
-    expect(unifiedDest.primaryRole).toContain('Multi-Discipline Polymath');
+    expect(unifiedDest.primaryRole).toBe('All topics');
 
     // Resolve capabilities in UNIFIED mode: covers BOTH Electronics and Stage Magic
     const unifiedCaps = resolveCapabilityMap(mockMultiDomain, [], unifiedDest, null);
@@ -472,7 +471,7 @@ describe('Trajectory & Career Engine — trajectoryResolver', () => {
 
     // Because progress was made in both Electronics (Ohm Law) and Stage Magic (French Drop):
     const transferCap = synthesisCluster.capabilities.find(c => c.id === 'cap-interdisciplinary-transfer');
-    expect(transferCap.statusKey).toBe('DEMONSTRATED');
+    expect(transferCap.statusKey).toBe('PRACTICED');
     expect(transferCap.evidence[0]).toContain('Electronics and Stage Magic');
 
     // 2. Recommended actions round-robin interleave across the two disciplines
@@ -518,10 +517,10 @@ describe('Trajectory & Career Engine — trajectoryResolver', () => {
     const foundations = placement.find(p => p.id === 'foundations');
     const projects = placement.find(p => p.id === 'projects');
 
-    expect(foundations.statusKey).toBe('DEMONSTRATED');
+    expect(foundations.statusKey).toBe('PRACTICED');
     expect(foundations.evidence).toContain('completed milestone(s) across active disciplines');
 
-    expect(projects.statusKey).toBe('DEMONSTRATED');
+    expect(projects.statusKey).toBe('PRACTICED');
     expect(projects.evidence).toContain('Coin Vanish Routine Capstone');
   });
 

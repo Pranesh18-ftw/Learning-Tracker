@@ -1,6 +1,6 @@
-import { profileKey, logicalKey } from '../utils/profileStorage';
 import { startBrowserPresenceManager } from '../services/phoneConnectionClient';
-import React, { createContext, useState, useContext, useEffect, useRef, useMemo, useCallback } from 'react';
+import { profileKey, logicalKey } from '../utils/profileStorage';
+import React, { createContext, useState, useContext, useEffect, useRef, useCallback } from 'react';
 import {
   getLocalDateKey,
   addDaysToDateKey,
@@ -39,7 +39,6 @@ import {
   calculateOverallRoadmapStats
 } from '../utils/roadmapProgressResolver';
 import {
-  notifyFocusStarted,
   notifyFocusEnded,
   notifyFocusCancelled,
   getTelemetryForSession,
@@ -49,19 +48,11 @@ import {
   getPairedDevice
 } from '../services/focusIntegrityService';
 import { TELEMETRY_PROVENANCE } from '../shared/focusIntegrityProtocol';
-import {
-  resolveAdaptiveState,
-  acceptAdaptiveRecommendation,
-  rejectAdaptiveRecommendation,
-  revertAdaptiveRecommendation,
-  startExperiment as startAdaptiveExperiment,
-  cancelActiveExperiment,
-  recordSessionInExperiment,
-  RECOMMENDATION_TYPES
-} from '../adaptive';
-import { saveHypotheses, saveRecommendations } from '../adaptive/adaptiveStorage';
-import { loadIdentity, saveIdentity } from '../utils/identityRealityResolver';
-import { updateTrajectoryDestination } from '../utils/trajectoryResolver';
+import { recordSessionInExperiment } from '../adaptive';
+import { useAdaptiveLearning } from '../hooks/useAdaptiveLearning';
+import { summarizeAttempts, topicKey } from '../utils/learningStages';
+import { gradeCheck, isQuickAttempt } from '../utils/practiceChecks';
+import { useFocusTimer } from '../hooks/useFocusTimer';
 import {
   enqueueMutation,
   executeSyncCycle,
@@ -482,7 +473,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
         entityType: SYNC_ENTITY_TYPES.TASK_COMPLETION,
         operation: SYNC_OPERATIONS.APPEND_EVENT,
         eventId: record.id,
-        payload: record
+        payload: { ...record, completionId: record.id }
       });
       setOutboxCount(getOutboxCount());
     } catch (e) {
@@ -556,34 +547,41 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
     } catch (e) {}
   }, []);
 
-  // Tutorial and roadmap import status
+  // Storage helpers already scope keys to the profile mounted by index.js.
   const [showTutorial, setShowTutorial] = useState(() => {
-    const hasRoadmapData = Array.isArray(subjects) && subjects.length > 0;
-    const tutorialCompleted = safeStorageGet('tutorialCompleted') === 'true' || safeStorageGet('tutorialCompleted') === true;
-    return !hasRoadmapData && !tutorialCompleted;
+    const completed = safeStorageGet('tutorialCompleted');
+    return completed === false || (!subjects.length && completed !== true && completed !== 'true');
   });
   const [tutorialStep, setTutorialStep] = useState(0);
+  const [hasImportedRoadmap, setHasImportedRoadmap] = useState(() => subjects.length > 0);
 
-  const [hasImportedRoadmap, setHasImportedRoadmap] = useState(() => {
-    return Array.isArray(subjects) && subjects.length > 0;
-  });
-
-  const [selectedSubjectId, setSelectedSubjectId] = useState(null);
-
-  // Keep selectedSubjectId valid if subjects list changes
-  useEffect(() => {
-    if (selectedSubjectId && subjects && subjects.length > 0) {
-      const exists = subjects.some(s => s.id === selectedSubjectId);
-      if (!exists) {
-        setSelectedSubjectId(null);
-      }
-    }
-  }, [selectedSubjectId, subjects]);
-
-  // Global Canonical Learning Context (Unification Pass #12 & #13)
   const [currentLearningContext, setCurrentLearningContext] = useState(() => {
-    return safeStorageGet('learningTracker_currentLearningContext', null);
+    const saved = safeStorageGet('learningTracker_currentLearningContext');
+    return subjects.some(s => s.id === saved?.subjectId) ? saved : null;
   });
+  const [selectedSubjectId, setSelectedSubjectId] = useState(() => {
+    const saved = safeStorageGet('selectedSubjectId', currentLearningContext?.subjectId);
+    return subjects.find(s => s.id === saved)?.id ?? null;
+  });
+  const [needsTopicChoice, setNeedsTopicChoice] = useState(() =>
+    !selectedSubjectId && safeStorageGet('needsTopicChoice', !subjects.length)
+  );
+
+  useEffect(() => {
+    if (isResettingRef.current) return;
+    if (selectedSubjectId && !subjects.some(s => s.id === selectedSubjectId)) {
+      setSelectedSubjectId(null);
+      return;
+    }
+    if (selectedSubjectId) persistState('selectedSubjectId', selectedSubjectId);
+    else safeStorageRemove('selectedSubjectId');
+    if (currentLearningContext && currentLearningContext.subjectId !== selectedSubjectId) {
+      setCurrentLearningContext(null);
+    }
+    if (selectedSubjectId && needsTopicChoice) setNeedsTopicChoice(false);
+    if (!subjects.length && !needsTopicChoice) setNeedsTopicChoice(true);
+    persistState('needsTopicChoice', !subjects.length || (!selectedSubjectId && needsTopicChoice));
+  }, [subjects, selectedSubjectId, currentLearningContext, needsTopicChoice, resetGeneration]);
 
   useEffect(() => {
     if (isResettingRef.current) return;
@@ -650,8 +648,9 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
     persistState(SETTINGS_STORAGE_KEY, settings);
   }, [settings, resetGeneration]);
 
-  const updateSettings = useCallback((newSettings) => {
+  const updateSettings = useCallback((patch) => {
     setSettings(prev => {
+      const newSettings = typeof patch === 'function' ? patch(prev) : patch;
       const merged = { ...prev, ...newSettings };
       if (newSettings.dailyGoalHours !== undefined) {
         merged.dailyLearningHours = newSettings.dailyGoalHours;
@@ -898,7 +897,12 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
     };
 
     window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
+    const onSync = event => handleStorageChange(event.detail);
+    window.addEventListener('lt:records-synced', onSync);
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      window.removeEventListener('lt:records-synced', onSync);
+    };
   }, []);
 
   // ============================================================
@@ -957,6 +961,8 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
       endedAt: end.toISOString(),
       durationMinutes: normalizedDuration,
       durationSeconds: Math.round(normalizedDuration * 60),
+      ...(sessionData.check && { check: sessionData.check }),
+      ...(sessionData.firstFollowUp && { firstFollowUp: true }),
       ...(sessionData.partial && { partial: true }),
       ...(typeof sessionData.activityFinished === 'boolean' && { activityFinished: sessionData.activityFinished }),
       ...(typeof sessionData.resumePoint === 'string' && { resumePoint: sessionData.resumePoint.trim().slice(0, 180) }),
@@ -1824,6 +1830,8 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
       'selectedSubjectId',
       'currentFocusSession',
       'learningTracker_currentLearningContext',
+      'needsTopicChoice',
+      'learningTracker_revokedEvents',
       'pinnedArchiveArtifactIds',
       'archiveAnnotations',
       'learningTracker_adaptiveHypotheses',
@@ -1858,10 +1866,12 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
     });
     setUnlockedAchievements([]);
     setNewlyUnlocked(null);
+    lastActionRef.current = null;
     setLastAction(null);
 
     setHasImportedRoadmap(false);
     setShowTutorial(true);
+    setNeedsTopicChoice(true);
     setTutorialStep(0);
     setSelectedSubjectId(null);
 
@@ -2152,7 +2162,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
   const completeTutorial = () => {
     setShowTutorial(false);
     setTutorialStep(0);
-    safeStorageSet('tutorialCompleted', 'true');
+    persistState('tutorialCompleted', true);
   };
 
   const skipTutorial = () => {
@@ -2324,9 +2334,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
         roadmapRef.current = normalizedData;
         setLearningPlan([]);
         setCurrentLearningContext(null);
-        if (normalizedData[0]?.id) {
-          setSelectedSubjectId(normalizedData[0].id);
-        }
+        setSelectedSubjectId(null);
       } else {
         const existingSubjectNames = new Set(subjects.map(s => (s.name || '').toLowerCase()));
         const newSubjects = normalizedData.map(subject => {
@@ -2342,61 +2350,14 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
           return next;
         });
 
-        if (newSubjects[0]?.id) {
-          setSelectedSubjectId(newSubjects[0].id);
-          setCurrentLearningContext(null);
-        }
       }
 
-      // Sync destination & identity with imported subject if available
-      const primaryImported = normalizedData[0];
-      if (primaryImported) {
-        const importedGoal =
-          primaryImported.learnerContext?.primaryLearningGoal ||
-          primaryImported.learnerContext?.goal ||
-          primaryImported.name;
-        const importedRole =
-          primaryImported.learnerContext?.targetDestination ||
-          primaryImported.learnerContext?.destination ||
-          `${importedGoal} Practitioner`;
-
-        if (importedGoal && importedGoal !== 'Custom Learning Track' && importedGoal !== 'Imported Learning Pathway') {
-          try {
-            const currentIdentity = loadIdentity();
-            const currentDest = currentIdentity?.destination || {};
-            // Preserve master primary goal if already established
-            const masterGoal = currentDest.masterPrimaryGoal ||
-              (currentDest.primaryGoal && !['magician', 'creative human'].includes(currentDest.primaryGoal.toLowerCase()) ? currentDest.primaryGoal : null) ||
-              'Embedded Systems Internship';
-
-            saveIdentity({
-              ...currentIdentity,
-              destination: {
-                ...currentDest,
-                primaryGoal: importedGoal,
-                targetRole: importedRole,
-                masterPrimaryGoal: masterGoal,
-                currentGoal: importedGoal,
-                currentRole: importedRole,
-                activeTrajectoryId: 'current',
-                statement: currentDest.statement || `Synthesizing capabilities across active tracks and ${importedGoal}.`
-              }
-            });
-
-            updateTrajectoryDestination({
-              activeTrajectoryId: 'current',
-              primaryGoal: importedGoal,
-              targetRole: importedRole,
-              primaryRole: importedRole,
-              role: importedRole,
-              statement: `Develop deep, demonstrable capability in ${importedGoal}.`,
-              mode: 'career',
-              subjectId: primaryImported.id
-            });
-          } catch (e) {
-            // Silently handle if in test runner without storage/window
-          }
-        }
+      // A single confirmed topic is an explicit choice. A collection needs a picker.
+      if (normalizedData.length === 1) {
+        setSelectedSubjectId(normalizedData[0].id);
+        setCurrentLearningContext(null);
+      } else if (mode === 'replace' || !subjects.length) {
+        setNeedsTopicChoice(true);
       }
 
       setHasImportedRoadmap(true);
@@ -2485,194 +2446,43 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
   // ============================================================
   // CANONICAL FOCUS SESSION MANAGEMENT
   // ============================================================
-  const startFocusSession = (taskToLaunch, durationMinutes = undefined) => {
-    if (!taskToLaunch) return;
-    const identityMins = loadIdentity()?.timeReality?.weekdayMinutes;
-    const configuredMins = identityMins || settings?.pomodoroWorkDuration || 25;
-    const mins = Number(durationMinutes || taskToLaunch.time || configuredMins);
-    const sessionId = taskToLaunch.sessionId || `session-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
-    const sessionObj = {
-      sessionId,
-      id: sessionId,
-      task: taskToLaunch,
-      status: 'ready',
-      targetMinutes: mins,
-      timeLeftSeconds: mins * 60,
-      sessionStartTime: null,
-      sessionEndTime: null,
-      elapsedMs: 0,
-      pomodoroCycle: 1,
-      completedCycles: 0,
-      breakDurationMinutes: settings?.pomodoroBreakDuration || 5,
-      isBreak: false
-    };
-    setFocusSession(sessionObj);
-    notifyFocusStarted(sessionObj);
+  const { startFocusSession: launchFocusSession, beginFocusRunning, pauseFocusSession, resumeFocusSession, extendFocusSession, startFocusBreak, resumeFocusFromBreak, openReflectionSession } = useFocusTimer(focusSession, setFocusSession, settings);
+
+  const saveQuickPractice = (topic, { check, notes = '', explainWithoutNotes = null }) => {
+    const attempt = { type: 'quick', notes: notes.trim().slice(0, 600), explainWithoutNotes,
+      check: check && { id: check.id, variant: check.variant, response: check.response,
+        answeredAt: check.answeredAt || new Date().toISOString() } };
+    if (!isQuickAttempt(topic, attempt)) return null;
+    const history = sessions.filter(item => topicKey(item) === topicKey(topic));
+    if (check && check.variant !== summarizeAttempts(topic, history).nextVariant) return null;
+    return addFocusSession({ ...attempt, subjectId: topic.subjectId, phaseId: topic.phaseId,
+      taskId: topic.taskId, subtaskId: topic.subtaskId || null,
+      durationMinutes: 0, firstFollowUp: true, activityFinished: false });
   };
 
-  const beginFocusRunning = () => {
-    setFocusSession(prev => {
-      if (!prev) return null;
-      const secs = typeof prev.timeLeftSeconds === 'number' && prev.timeLeftSeconds > 0
-        ? prev.timeLeftSeconds
-        : prev.targetMinutes * 60;
-      const now = Date.now();
-      return {
-        ...prev,
-        status: 'running',
-        isBreak: false,
-        initialStartTime: prev.initialStartTime || now,
-        sessionStartTime: now,
-        sessionEndTime: now + secs * 1000
-      };
-    });
+  const startFocusSession = (task, minutes) => {
+    if (!task) return;
+    // Plan can pass the parent title. Use the same leaf as the saved history.
+    const parent = roadmap.find(subject => subject.id === task.subjectId)?.phases
+      ?.find(phase => phase.id === task.phaseId)?.tasks?.find(item => item.id === task.taskId);
+    const child = parent?.subtasks?.find(item => item.id === (task.subtaskId || task.id));
+    const leaf = child || parent;
+    const topic = { ...task, subjectName: roadmap.find(s => s.id === task.subjectId)?.name || task.subjectName,
+      practiceName: leaf?.name || leaf?.title || task.name || task.taskName,
+      practiceQuestions: leaf?.practiceQuestions, practiceRubric: leaf?.practiceRubric,
+      subtaskName: task.subtaskName || child?.name,
+      subtaskId: child?.id || task.subtaskId || null };
+    const key = topicKey(topic);
+    const evidence = summarizeAttempts(topic, sessions.filter(item => topicKey(item) === key));
+    launchFocusSession({ ...topic, nextVariant: evidence.nextVariant, checkRetry: evidence.checkRetry,
+      needsRetry: evidence.needsRetry, resumePoint: task.resumePoint ?? evidence.resumePoint }, minutes);
   };
 
-  const closePause = session => session.pausedAt == null ? {} : ({
-    pausedAt: null,
-    pauses: [...(session.pauses || []), { startTime: session.pausedAt, endTime: Date.now() }]
-  });
-
-  const pauseFocusSession = () => {
+  const submitPracticeCheck = check => {
     setFocusSession(prev => {
-      if (!prev || (prev.status !== 'running' && prev.status !== 'break')) return prev;
-      const isBreak = prev.status === 'break';
-      const remainingSecs = prev.sessionEndTime
-        ? Math.max(0, Math.ceil((prev.sessionEndTime - Date.now()) / 1000))
-        : (typeof prev.timeLeftSeconds === 'number' ? prev.timeLeftSeconds : (isBreak ? (prev.breakDurationMinutes || 5) * 60 : prev.targetMinutes * 60));
-      const maxRemainingMs = prev.sessionStartTime && prev.sessionEndTime
-        ? Math.max(0, prev.sessionEndTime - prev.sessionStartTime)
-        : (typeof prev.timeLeftSeconds === 'number' ? prev.timeLeftSeconds : prev.targetMinutes * 60) * 1000;
-      const additionalElapsed = (!isBreak && prev.sessionStartTime)
-        ? Math.min(Date.now() - prev.sessionStartTime, maxRemainingMs)
-        : 0;
-      const maxTotalMs = (prev.targetMinutes || 25) * 60 * 1000;
-      const newElapsedMs = isBreak ? (prev.elapsedMs || 0) : Math.min(maxTotalMs, (prev.elapsedMs || 0) + additionalElapsed);
-      return {
-        ...prev,
-        status: isBreak ? 'break-paused' : 'paused',
-        pausedAt: prev.pausedAt ?? Date.now(),
-        timeLeftSeconds: remainingSecs,
-        sessionStartTime: null,
-        sessionEndTime: null,
-        elapsedMs: newElapsedMs
-      };
-    });
-  };
-
-  const resumeFocusSession = () => {
-    setFocusSession(prev => {
-      if (!prev || (prev.status !== 'paused' && prev.status !== 'break-paused')) return prev;
-      const isBreak = prev.status === 'break-paused';
-      const secs = typeof prev.timeLeftSeconds === 'number' && prev.timeLeftSeconds > 0
-        ? prev.timeLeftSeconds
-        : (isBreak ? (prev.breakDurationMinutes || 5) * 60 : prev.targetMinutes * 60);
-      return {
-        ...prev,
-        status: isBreak ? 'break' : 'running',
-        ...(isBreak ? {} : closePause(prev)),
-        sessionStartTime: Date.now(),
-        sessionEndTime: Date.now() + secs * 1000
-      };
-    });
-  };
-
-  const extendFocusSession = (additionalMinutes = 5) => {
-    const addMins = Number(additionalMinutes) || 5;
-    const addSecs = addMins * 60;
-    setFocusSession(prev => {
-      if (!prev) return prev;
-      const newTargetMinutes = (prev.targetMinutes || 25) + addMins;
-      const currentRemaining = prev.sessionEndTime
-        ? Math.max(0, Math.ceil((prev.sessionEndTime - Date.now()) / 1000))
-        : (typeof prev.timeLeftSeconds === 'number' ? prev.timeLeftSeconds : prev.targetMinutes * 60);
-      const newTimeLeft = currentRemaining + addSecs;
-      const newEndTime = prev.sessionEndTime ? prev.sessionEndTime + (addSecs * 1000) : null;
-      return {
-        ...prev,
-        targetMinutes: newTargetMinutes,
-        timeLeftSeconds: newTimeLeft,
-        sessionEndTime: newEndTime
-      };
-    });
-  };
-
-  const startFocusBreak = (breakMinutes = null) => {
-    setFocusSession(prev => {
-      if (!prev) return prev;
-      const maxRemainingMs = prev.sessionStartTime && prev.sessionEndTime
-        ? Math.max(0, prev.sessionEndTime - prev.sessionStartTime)
-        : (typeof prev.timeLeftSeconds === 'number' ? prev.timeLeftSeconds : prev.targetMinutes * 60) * 1000;
-      const additionalElapsed = (prev.status === 'running' && prev.sessionStartTime)
-        ? Math.min(Date.now() - prev.sessionStartTime, maxRemainingMs)
-        : 0;
-      const newElapsedMs = (prev.elapsedMs || 0) + additionalElapsed;
-
-      const resolvedBreakMins = Number(breakMinutes || prev.breakDurationMinutes || settings?.pomodoroBreakDuration || 5);
-      const now = Date.now();
-      return {
-        ...prev,
-        status: 'break',
-        pausedAt: prev.pausedAt ?? now,
-        isBreak: true,
-        sessionStartTime: now,
-        sessionEndTime: now + (resolvedBreakMins * 60 * 1000),
-        timeLeftSeconds: resolvedBreakMins * 60,
-        elapsedMs: newElapsedMs,
-        breakDurationMinutes: resolvedBreakMins,
-        completedCycles: (prev.completedCycles || 0) + 1
-      };
-    });
-  };
-
-  const resumeFocusFromBreak = (workMinutes = null) => {
-    setFocusSession(prev => {
-      if (!prev) return prev;
-      const identityMins = loadIdentity()?.timeReality?.weekdayMinutes;
-      const nextWorkMins = Number(workMinutes || settings?.pomodoroWorkDuration || identityMins || 25);
-      const now = Date.now();
-      const nextCycle = (prev.pomodoroCycle || 1) + 1;
-      return {
-        ...prev,
-        status: 'running',
-        isBreak: false,
-        pomodoroCycle: nextCycle,
-        ...closePause(prev),
-        targetMinutes: (prev.targetMinutes || 0) + nextWorkMins,
-        sessionStartTime: now,
-        sessionEndTime: now + (nextWorkMins * 60 * 1000),
-        timeLeftSeconds: nextWorkMins * 60
-      };
-    });
-  };
-
-  const openReflectionSession = () => {
-    if (focusSession?.sessionId) {
-      notifyFocusEnded(focusSession.sessionId);
-    }
-    setFocusSession(prev => {
-      if (!prev) return null;
-      if (prev.sessionId && prev.sessionId !== focusSession?.sessionId) {
-        notifyFocusEnded(prev.sessionId);
-      }
-      const maxRemainingMs = prev.sessionStartTime && prev.sessionEndTime
-        ? Math.max(0, prev.sessionEndTime - prev.sessionStartTime)
-        : (typeof prev.timeLeftSeconds === 'number' ? prev.timeLeftSeconds : prev.targetMinutes * 60) * 1000;
-      const additionalElapsed = (prev.status === 'running' && prev.sessionStartTime)
-        ? Math.min(Date.now() - prev.sessionStartTime, maxRemainingMs)
-        : 0;
-      const maxTotalMs = (prev.targetMinutes || 25) * 60 * 1000;
-      const newElapsedMs = Math.min(maxTotalMs, (prev.elapsedMs || 0) + additionalElapsed);
-      return {
-        ...prev,
-        status: 'reflection',
-        ...closePause(prev),
-        finishedAt: Date.now(),
-        timeLeftSeconds: 0,
-        sessionStartTime: null,
-        sessionEndTime: null,
-        elapsedMs: newElapsedMs
-      };
+      if (prev?.status !== 'reflection' || prev.check || check?.variant !== prev.task.nextVariant ||
+          !gradeCheck(prev.task, check)) return prev;
+      return { ...prev, check: { id: check.id, variant: check.variant, response: check.response, answeredAt: new Date().toISOString() } };
     });
   };
 
@@ -2739,6 +2549,8 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
         durationMinutes: durationNum,
         partial,
         activityFinished: finished,
+        firstFollowUp: !partial || Boolean(focusSession.check),
+        check: focusSession.check,
         resumePoint: reflectionData.resumePoint,
         startedAt: sessionStartInstant,
         endedAt: new Date(focusSession.finishedAt || Date.now()),
@@ -2801,6 +2613,7 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
   };
 
   const abandonFocusSession = () => {
+    if (focusSession?.check) saveQuickPractice(focusSession.task, { check: focusSession.check });
     if (focusSession?.sessionId) {
       notifyFocusCancelled(focusSession.sessionId);
     }
@@ -2940,63 +2753,9 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
   // ============================================================
   // ADAPTIVE LEARNING ENGINE (Prompt #28, #32, #44)
   // ============================================================
-  const [adaptiveTick, setAdaptiveTick] = useState(0);
-
-  const adaptiveState = useMemo(() => {
-    const currentIdentity = loadIdentity();
-    return resolveAdaptiveState({
-      sessions,
-      subjects: roadmap,
-      identity: currentIdentity,
-      learningPlan,
-      persist: false
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessions, roadmap, learningPlan, adaptiveTick]);
-
-  // Persist hypotheses and recommendations in a React useEffect, keeping useMemo 100% pure
-  useEffect(() => {
-    if (isResettingRef.current) return;
-    if (adaptiveState?.hypotheses) {
-      saveHypotheses(adaptiveState.hypotheses);
-    }
-    if (adaptiveState?.recommendations) {
-      saveRecommendations(adaptiveState.recommendations);
-    }
-  }, [adaptiveState]);
-
-  const acceptRecommendation = useCallback((id, recommendation) => {
-    if (recommendation?.type === RECOMMENDATION_TYPES.SESSION_DURATION && recommendation.suggestedValue) {
-      updateSettings({
-        ...settings,
-        pomodoroWorkDuration: Number(recommendation.suggestedValue)
-      });
-    }
-
-    acceptAdaptiveRecommendation(id, recommendation);
-    setAdaptiveTick(t => t + 1);
-  }, [settings, updateSettings]);
-
-  const rejectRecommendation = useCallback((id, hypothesisKey) => {
-    rejectAdaptiveRecommendation(id, hypothesisKey);
-    setAdaptiveTick(t => t + 1);
-  }, []);
-
-  const revertRecommendation = useCallback((id) => {
-    revertAdaptiveRecommendation(id);
-    setAdaptiveTick(t => t + 1);
-  }, []);
-
-  const startExperiment = useCallback((params) => {
-    const exp = startAdaptiveExperiment(params);
-    setAdaptiveTick(t => t + 1);
-    return exp;
-  }, []);
-
-  const cancelExperiment = useCallback((id) => {
-    cancelActiveExperiment(id);
-    setAdaptiveTick(t => t + 1);
-  }, []);
+  const { adaptiveState, acceptRecommendation, rejectRecommendation, revertRecommendation, startExperiment, cancelExperiment, setAdaptiveTick } = useAdaptiveLearning({
+    sessions, roadmap, taskCompletions, learningPlan, settings, updateSettings, selectedSubjectId, startFocusSession, isResettingRef
+  });
 
   // ============================================================
   // ACCOUNT & SYNCHRONIZATION FOUNDATION
@@ -3131,6 +2890,8 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
         resumeFocusSession,
         openReflectionSession,
         commitFocusSession,
+        submitPracticeCheck,
+        saveQuickPractice,
         abandonFocusSession,
         extendFocusSession,
         startFocusBreak,
@@ -3192,6 +2953,11 @@ export const RoadmapProvider = ({ children, initialSubjects }) => {
 
         // Tutorial helpers
         showTutorial,
+        openTutorial: (step = 1) => {
+          setTutorialStep(step);
+          setShowTutorial(true);
+        },
+        needsTopicChoice,
         tutorialStep,
         hasImportedRoadmap,
         setHasImportedRoadmap,

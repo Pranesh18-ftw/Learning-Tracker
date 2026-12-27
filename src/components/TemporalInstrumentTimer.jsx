@@ -24,7 +24,7 @@ export default function TemporalInstrumentTimer({
   isPaused,
   isRunning,
   status = 'ready',
-  label = 'Temporal Focus Instrument',
+  label = 'Focus timer',
   className = ''
 }) {
   const id = useId();
@@ -39,7 +39,7 @@ export default function TemporalInstrumentTimer({
 
   const effectiveDuration = durationSeconds !== undefined
     ? Math.max(1, Number(durationSeconds) || 1)
-    : (effectiveTargetMinutes * 60);
+    : Math.max(1, Number(effectiveTargetMinutes) * 60 || 1);
 
   const effectiveRemaining = remainingSeconds !== undefined
     ? Math.max(0, Math.floor(Number(remainingSeconds) || 0))
@@ -96,10 +96,10 @@ export default function TemporalInstrumentTimer({
   }, [center, radius]);
 
   const stateLabel = effectivePaused
-    ? 'TEMPORAL LATCH ENGAGED · PAUSED'
+    ? 'Paused'
     : status === 'running' || isRunning
-      ? 'ACTIVE TEMPORAL CONTAINER'
-      : 'STANDBY · READY TO CALIBRATE';
+      ? 'Focusing'
+      : 'Ready';
 
   return (
     <div
@@ -111,7 +111,7 @@ export default function TemporalInstrumentTimer({
       {/* ── 2.5D RECESSED CASING & INSTRUMENT HOUSING ── */}
       <div
         aria-hidden="true"
-        className="relative w-68 h-68 sm:w-74 sm:h-74 rounded-full flex items-center justify-center p-3 transition-transform duration-300"
+        className="relative w-[min(62vw,28vh,17rem)] aspect-square rounded-full flex items-center justify-center p-3 transition-transform duration-300"
         style={{
           background: 'radial-gradient(circle at 35% 25%, #262320 0%, #141210 70%, #0a0908 100%)',
           boxShadow: `
@@ -215,51 +215,6 @@ export default function TemporalInstrumentTimer({
             strokeDasharray="4 4"
           />
 
-          {/* Horological Escapement Sub-Dial Layer (Active Mechanical Heartbeat) */}
-          <g
-            className="pointer-events-none transition-opacity duration-300"
-            opacity={effectivePaused ? 0.22 : 0.6}
-            transform={`translate(${center - 28}, ${center - 28}) scale(0.35)`}
-            aria-hidden="true"
-          >
-            {/* Escapement Wheel: rotates smoothly when active, halts when paused */}
-            <g
-              style={{
-                transformOrigin: '80px 80px',
-                animation: !reducedMotion && (status === 'running' || isRunning) && !effectivePaused
-                  ? 'spin 12s linear infinite'
-                  : 'none'
-              }}
-            >
-              <circle cx="80" cy="80" r="42" stroke="#df8759" strokeWidth="2.5" fill="none" opacity="0.8" />
-              <line x1="80" y1="38" x2="80" y2="122" stroke="#df8759" strokeWidth="1.8" opacity="0.7" />
-              <line x1="38" y1="80" x2="122" y2="80" stroke="#df8759" strokeWidth="1.8" opacity="0.7" />
-              <path
-                d="M 80 34 L 83 25 L 87 27 L 85 35 M 103 40 L 110 33 L 114 36 L 109 43 M 120 57 L 128 53 L 131 58 L 124 63 M 126 80 L 135 80 L 136 85 L 126 84 M 120 103 L 128 107 L 126 112 L 117 107 M 103 120 L 109 127 L 105 131 L 99 123 M 80 126 L 81 135 L 76 135 L 77 126 M 57 120 L 51 127 L 47 123 L 53 117 M 40 103 L 32 107 L 30 102 L 38 98 M 34 80 L 25 80 L 25 75 L 34 76 M 40 57 L 33 50 L 37 47 L 44 53 M 57 40 L 52 32 L 57 29 L 63 37"
-                fill="#df8759"
-                opacity="0.85"
-              />
-            </g>
-            {/* Oscillating Balance Hairspring */}
-            <g
-              style={{
-                transformOrigin: '80px 80px',
-                animation: !reducedMotion && (status === 'running' || isRunning) && !effectivePaused
-                  ? 'pulse 1s ease-in-out infinite'
-                  : 'none'
-              }}
-            >
-              <path
-                d="M 80 80 A 2.5 2.5 0 0 1 82.5 77.5 A 5 5 0 0 1 85 82.5 A 7.5 7.5 0 0 1 77.5 87.5 A 10 10 0 0 1 70 80 A 13 13 0 0 1 80 67 A 16 16 0 0 1 96 80 A 20 20 0 0 1 80 100 A 24 24 0 0 1 56 80"
-                fill="none"
-                stroke="#82b8d0"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                opacity="0.9"
-              />
-            </g>
-          </g>
-
           {/* Layer 4: Sweeping Needle Indicator */}
           {!reducedMotion && (
             <g
@@ -285,7 +240,6 @@ export default function TemporalInstrumentTimer({
                 cy={center}
                 r="3"
                 fill={effectivePaused ? '#A8A29E' : '#FEF3C7'}
-                className={effectivePaused ? '' : 'animate-pulse'}
               />
             </g>
           )}
@@ -307,7 +261,7 @@ export default function TemporalInstrumentTimer({
           </span>
 
           <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-stone-400">
-            {effectiveTargetMinutes}m Container
+            {effectiveTargetMinutes} min session
           </span>
         </div>
 
@@ -329,7 +283,7 @@ export default function TemporalInstrumentTimer({
             effectivePaused
               ? 'bg-stone-500'
               : status === 'running' || isRunning
-                ? 'bg-amber-500 animate-ping'
+                ? 'bg-amber-500'
                 : 'bg-emerald-500'
           }`}
         />

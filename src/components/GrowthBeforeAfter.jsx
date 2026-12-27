@@ -76,7 +76,7 @@ const GrowthBeforeAfter = ({ beforeAfterData }) => {
             No conceptual history yet.
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 font-sans max-w-md mx-auto">
-            Complete roadmap exercises and unassisted retrieval sessions to see your before and after evolution.
+            Add an activity and record a practice session to compare your progress.
           </p>
         </div>
       ) : (
@@ -99,7 +99,7 @@ const GrowthBeforeAfter = ({ beforeAfterData }) => {
 
           if (displayStatus === 'proven') {
             badgeBg = 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700/60 text-emerald-600 dark:text-emerald-300';
-            statusLabel = 'Unassisted Recall Recorded';
+            statusLabel = 'Different examples correct at least 24h apart';
             StatusIcon = CheckCircle2;
           } else if (displayStatus === 'practiced') {
             badgeBg = 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-700/60 text-amber-600 dark:text-amber-300';
@@ -152,7 +152,7 @@ const GrowthBeforeAfter = ({ beforeAfterData }) => {
             </span>
           </div>
           <span className="font-bold text-slate-700 dark:text-slate-300">
-            {items.filter(i => i.nowStatus === 'proven').length} Unassisted Recall · {items.filter(i => i.nowStatus === 'practiced').length} Completed
+            {items.filter(i => i.nowStatus === 'proven').length} Spaced checks · {items.filter(i => i.nowStatus === 'practiced').length} Completed
           </span>
         </div>
       </>

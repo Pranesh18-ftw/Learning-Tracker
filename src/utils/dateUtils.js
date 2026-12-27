@@ -33,6 +33,17 @@ export const getLocalDateKey = (date = new Date()) => {
   return `${year}-${month}-${day}`;
 };
 
+// Keep legacy date-only records on the learner's local calendar day.
+export function activityTime(item) {
+  const value = item?.endedAt || item?.completedAt || item?.timestamp || item?.startedAt || item?.date;
+  if (!value || (!['string', 'number'].includes(typeof value) && !(value instanceof Date))) return NaN;
+  if (/^\d{4}-\d\d-\d\d$/.test(value)) {
+    const date = new Date(value + 'T00:00:00');
+    return Number.isFinite(date.getTime()) && getLocalDateKey(date) === value ? date.getTime() : NaN;
+  }
+  return new Date(value).getTime();
+}
+
 export const parseLocalDateKey = (dateKey) => {
   if (!dateKey || typeof dateKey !== 'string') {
     return null;

@@ -1,3 +1,6 @@
+import { learningStages, reviewQueue } from '../utils/learningStages';
+import { RecallPanel } from '../components/StudyChoices';
+import TopicStart from '../components/TopicStart';
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRoadmap } from '../context/RoadmapContext';
@@ -64,8 +67,11 @@ const LearningPlanPage = () => {
   const navigate = useNavigate();
   const {
     learningPlan = [],
+    sessions = [],
+    taskCompletions = [],
     setLearningPlan,
     subjects = [],
+    needsTopicChoice,
     selectedSubjectId,
     setSelectedSubjectId,
     getNextSubtask,
@@ -151,13 +157,14 @@ const LearningPlanPage = () => {
   const today = getLocalDateKey();
 
   // Active Subject selection
+  const choosingTopic = !subjects.length || (needsTopicChoice && !selectedSubjectId);
   const activeSubject = useMemo(() => {
-    if (!subjects || subjects.length === 0) return null;
+    if (choosingTopic) return null;
     if (selectedSubjectId) {
       return subjects.find(s => s.id === selectedSubjectId) || subjects[0];
     }
     return subjects[0];
-  }, [subjects, selectedSubjectId]);
+  }, [subjects, selectedSubjectId, choosingTopic]);
 
   // Next active task (Unification Pass #12)
   const activeNextTask = useMemo(() => {
@@ -511,8 +518,14 @@ const LearningPlanPage = () => {
     setTimeout(() => setPlanNotice(null), 3000);
   };
 
+  const reviews = useMemo(() => reviewQueue(learningStages(subjects, sessions, taskCompletions, settings, selectedSubjectId, today)),
+    [subjects, sessions, taskCompletions, settings, selectedSubjectId, today]);
+  if (choosingTopic) return <TopicStart />;
+
   return (
     <div className="max-w-6xl mx-auto space-y-8 pb-16">
+
+      <RecallPanel queue={reviews} onStart={startFocusSession} showAll />
 
       {planNotice && (
         <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs font-semibold text-amber-800 dark:text-amber-200 flex items-center justify-between anim-fade-in shadow-xs">

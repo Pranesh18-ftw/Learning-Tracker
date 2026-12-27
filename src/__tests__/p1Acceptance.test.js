@@ -6,7 +6,7 @@ import {
   isSameDateKey
 } from '../utils/dateUtils';
 
-import { ACHIEVEMENTS, evaluateAchievements } from '../services/achievementService';
+import { evaluateAchievements } from '../services/achievementService';
 
 describe('P1.1 & P1.2 — Canonical Date Engine', () => {
   test('formats local date without UTC shift', () => {

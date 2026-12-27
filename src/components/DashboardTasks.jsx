@@ -1,17 +1,19 @@
 import { GuidedPractice, StudyChoices, RecallPanel } from './StudyChoices';
 import { learningStages, reviewQueue, topicKey } from '../utils/learningStages';
+import { focusMinutes } from '../hooks/useFocusTimer';
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useRoadmap } from '../context/RoadmapContext';
 import { parseLocalDateKey, getLocalDateKey, addDaysToDateKey } from '../utils/dateUtils';
-import { CURATED_ROADMAPS } from '../data/curatedRoadmaps';
+import ProgressCheck from './ProgressCheck';
+import QuickPractice from './QuickPractice';
+import TopicStart from './TopicStart';
 import LearningVisual from './LearningVisual';
 import VisualGuidedPath from './VisualGuidedPath';
 import OpenInContextLinks from './OpenInContextLinks';
 import AdaptiveInterventionCard from './AdaptiveInterventionCard';
 import { resolveLearningVisual, resolveProofCriteria, resolveChallengePrompt } from '../utils/visualResolver';
 import { resolveTaskWhyTrace } from '../utils/whyResolver';
-import { updateTrajectoryDestination } from '../utils/trajectoryResolver';
 import { loadIdentity } from '../utils/identityRealityResolver';
 import { Play, CheckCircle2, RotateCcw, Clock, BookOpen, Trophy, Compass, X, Layers } from 'lucide-react';
 
@@ -26,6 +28,7 @@ const DashboardTasks = () => {
     toggleSubtask,
     toggleTaskCompletion,
     addFocusSession,
+    saveQuickPractice,
     isTaskCompleted,
     sessions,
     taskCompletions,
@@ -38,8 +41,7 @@ const DashboardTasks = () => {
     lastAction,
     settings,
     selectedSubjectId,
-    setSelectedSubjectId,
-    importRoadmap,
+    needsTopicChoice,
     startFocusSession,
     currentLearningContext,
     selectLearningContext,
@@ -77,7 +79,7 @@ const DashboardTasks = () => {
   // A weekend budget may span several blocks. Never launch the whole day as one timer.
   const availableBlockMinutes = weekendHours == null ? weekly?.weekdayMinutes :
     Math.min(Math.max(5, Math.round(weekendHours * 60)), settings?.pomodoroWorkDuration || 25);
-  const defaultDurationMinutes = availableBlockMinutes || settings?.pomodoroWorkDuration || 25;
+  const defaultDurationMinutes = focusMinutes(settings, availableBlockMinutes);
   const [timeLeft, setTimeLeft] = useState(defaultDurationMinutes * 60);
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const endTimeRef = useRef(null);
@@ -192,7 +194,8 @@ const DashboardTasks = () => {
     [subjects, sessions, taskCompletions, settings, selectedSubjectId, today]);
   const queue = useMemo(() => reviewQueue(topics), [topics]);
   const currentTopic = nextTask && topics.find(t => t.key === topicKey(nextTask));
-  const guided = Boolean(settings?.guidedPractice);
+  const guided = settings?.guidedPractice ?? (settings?.practiceStyle === 'simple');
+  const lastReviewed = lastAction?.taskDetails && topics.find(t => t.key === topicKey(lastAction.taskDetails));
   const previousDeferrals = selectedTask && (learningPlan || []).find(e => topicKey(e) === topicKey(selectedTask))?.deferrals;
   const [showHelp, setShowHelp] = useState(false);
   const tomorrow = addDaysToDateKey(today, 1);
@@ -204,8 +207,17 @@ const DashboardTasks = () => {
     .map(entry => ({ entry, task: findTaskDetailsFromLearningPlan(entry, subjects) }))
     .filter(item => item.task), [learningPlan, selectedSubjectId, findTaskDetailsFromLearningPlan, subjects]);
 
+  const choosingTopic = !subjects?.length || (needsTopicChoice && !selectedSubjectId);
+
   // Synchronize next task
   useEffect(() => {
+    // Roadmap presence is not consent to start learning it. Require an explicit
+    // topic choice unless the learner has an existing, intentional task context.
+    if (choosingTopic) {
+      setNextTask(null);
+      return;
+    }
+
     // 1. Check if canonical currentLearningContext is selected for active domain (or globally)
     if (
       currentLearningContext &&
@@ -302,7 +314,7 @@ const DashboardTasks = () => {
     } else {
       setNextTask(null);
     }
-  }, [scheduled, today, subjects, getNextSubtask, getNextSubtaskForSubject, selectedSubjectId, learningPlan, findTaskDetailsFromLearningPlan, defaultDurationMinutes, currentLearningContext, selectLearningContext]);
+  }, [choosingTopic, scheduled, today, subjects, getNextSubtask, getNextSubtaskForSubject, selectedSubjectId, learningPlan, findTaskDetailsFromLearningPlan, defaultDurationMinutes, currentLearningContext, selectLearningContext]);
 
   // Unification Pass #19: Global Why Trace (Task -> Capability -> Trajectory)
   const whyTrace = useMemo(() => {
@@ -325,12 +337,12 @@ const DashboardTasks = () => {
   const activeSubject = useMemo(() => {
     if (!subjects || !subjects.length) return null;
     if (selectedSubjectId) {
-      return subjects.find(s => s.id === selectedSubjectId) || subjects[0];
+      return subjects.find(s => s.id === selectedSubjectId) || null;
     }
     if (nextTask?.subjectId) {
-      return subjects.find(s => s.id === nextTask.subjectId) || subjects[0];
+      return subjects.find(s => s.id === nextTask.subjectId) || null;
     }
-    return subjects[0];
+    return null;
   }, [subjects, selectedSubjectId, nextTask]);
 
   const activePhase = useMemo(() => {
@@ -562,6 +574,7 @@ const DashboardTasks = () => {
       subtaskId: targetSubtaskId || null,
       durationMinutes: durationNum,
       type: 'task-completion',
+      firstFollowUp: true,
       notes: reflectionNotes.trim() || 'Completed without notes.',
       difficulty: reflectionDifficulty
     });
@@ -792,29 +805,7 @@ const DashboardTasks = () => {
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   };
 
-  // Load Curated Pathway
-  const handleLoadCurated = (curated) => {
-    if (!curated?.subjects) return;
-    const success = importRoadmap(curated);
-    if (success && curated.subjects[0]) {
-      setSelectedSubjectId(null);
-      if (curated.id === 'electronics-embedded') {
-        updateTrajectoryDestination({
-          primaryRole: 'Embedded Systems Internship',
-          role: 'Embedded Systems Internship',
-          statement: 'I want to build real embedded systems and be ready for internship interviews.',
-          mode: 'career'
-        });
-      } else if (curated.name) {
-        updateTrajectoryDestination({
-          primaryRole: `${curated.name} Specialist`,
-          role: `${curated.name} Specialist`,
-          statement: `Develop capability across ${curated.name}.`,
-          mode: 'career'
-        });
-      }
-    }
-  };
+  if (choosingTopic) return <TopicStart />;
 
   // =========================================================================
   // RENDER: FOCUS STATION (Tactile, Concentrated, Punchy)
@@ -1010,7 +1001,7 @@ const DashboardTasks = () => {
               }}>Try one example for 5 min</button>
               <button className="font-semibold underline" onClick={() => setShowHelp(!showHelp)}>I need help</button>
             </div>
-            {showHelp && <GuidedPractice topic={selectedTask} criterion={proofCriteria?.[0]} />}
+            {showHelp && <GuidedPractice style={settings?.practiceStyle} topic={selectedTask} criterion={proofCriteria?.[0]} />}
             <p>Or choose another day.</p>
           </div>}
 
@@ -1058,19 +1049,20 @@ const DashboardTasks = () => {
 
       {/* ── COMPLETION REWARD BANNER ── */}
       {lastAction && (!selectedSubjectId || !lastAction.taskDetails?.subjectId || lastAction.taskDetails.subjectId === selectedSubjectId) && (
-        <div className="glass-panel-warm-interactive bg-emerald-950/40 border border-emerald-400/40 rounded-2xl p-4 flex items-center justify-between shadow-xl anim-pop backdrop-blur-xl">
+        <div className="glass-panel-warm-interactive bg-emerald-950/40 border border-emerald-400/40 rounded-2xl p-4 flex items-center justify-between shadow-xl backdrop-blur-xl">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-600 text-white flex items-center justify-center font-bold text-xl shadow-[0_0_15px_rgba(16,185,129,0.4)] border border-emerald-300/40">
-              🎉
+              <ProgressCheck size={24} />
             </div>
             <div>
               <div className="font-display font-bold text-sm text-white">
                 {lastAction.practiceOnly ? 'Practice saved' : lastAction.partial ? 'Partial session saved' : lastAction.review ? 'Review saved' : lastAction.taskDetails?.name
-                  ? `Milestone Completed: “${lastAction.taskDetails.name}”`
+                  ? `Activity finished: “${lastAction.taskDetails.name}”`
                   : 'Study session saved.'}
               </div>
               <div className="text-xs font-medium text-emerald-300">
-                {lastAction.partial || lastAction.practiceOnly ? 'Your task remains open.' : lastAction.review ? 'Recall recorded separately from task completion.' : 'Saved to your learning history.'}
+                {lastReviewed?.needsRetry ? 'Review stays open in Today and Plan.' :
+                  lastAction.partial || lastAction.practiceOnly ? 'Your task remains open.' : lastAction.review ? 'Review saved. Your activity status is unchanged.' : 'Activity saved. Check your recall separately.'}
               </div>
             </div>
           </div>
@@ -1103,6 +1095,8 @@ const DashboardTasks = () => {
         </div>
       )}
 
+      <QuickPractice topics={topics} current={currentTopic} queue={queue} save={saveQuickPractice}
+        settings={settings} updateSettings={updateSettings} />
       <RecallPanel queue={queue} onStart={startFocusSession} />
       {scheduled[0]?.entry.scheduledDate < today && nextTask && topicKey(nextTask) !== topicKey(scheduled[0].entry) && (
         <button className="text-sm underline" onClick={() => handleStartFocus(scheduled[0].task, 5)}>
@@ -1131,7 +1125,7 @@ const DashboardTasks = () => {
                   <input type="checkbox" checked={guided} onChange={e => updateSettings({ guidedPractice: e.target.checked })} />
                   Guide me through one example
                 </label>
-                {guided && <GuidedPractice key={topicKey(nextTask)} topic={nextTask} criterion={proofCriteria?.[0]} />}
+                {guided && <GuidedPractice style={settings?.practiceStyle} key={topicKey(nextTask)} topic={currentTopic || nextTask} criterion={proofCriteria?.[0]} />}
                 <div className="flex flex-wrap gap-3 pt-2">
                   <button onClick={() => handleStartFocus(nextTask)}
                     className="flex grow sm:grow-0 justify-center gap-2 items-center rounded-xl bg-teal-700 hover:bg-teal-800 px-5 py-3 font-semibold text-white">
@@ -1407,59 +1401,11 @@ const DashboardTasks = () => {
           </button>
         </section>
       ) : (
-        /* Empty / Concluded State */
-        <div className="tile-tactile p-8 text-center max-w-xl mx-auto space-y-5">
-          <div className="w-16 h-16 rounded-3xl bg-emerald-500 text-white flex items-center justify-center text-3xl mx-auto shadow-lg">
-            🎉
-          </div>
-          <h2 className="font-display font-black text-2xl text-slate-900 dark:text-white">
-            {queue.length ? "Activities finished. Review is still open." : subjects && subjects.length > 0 ? "All tasks complete" : "Welcome to Learning Tracker"}
-          </h2>
-          {/* Custom Track Generator CTA */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-4 text-left">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 font-bold text-sm text-slate-900 dark:text-white">
-                <Compass className="w-4 h-4 text-electric-600 dark:text-electric-400" />
-                <span>Build or Import Custom Study Roadmap</span>
-              </div>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-                Choose a topic and add the first task you want to practice.
-              </p>
-            </div>
-            <button
-              type="button"
-              id="dashboard-ai-generator-btn"
-              onClick={() => navigate('/roadmap')}
-              className="btn-tactile-electric px-4 py-2.5 text-xs sm:text-sm font-bold shrink-0 flex items-center gap-2 shadow-xs cursor-pointer"
-            >
-              <Compass className="w-4 h-4 text-white" />
-              <span>Open roadmap</span>
-            </button>
-          </div>
-
-          <div className="space-y-3 pt-2 text-left">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Or choose a starting point
-            </div>
-            {CURATED_ROADMAPS.map((c) => (
-              <div
-                key={c.id}
-                className="p-4 rounded-2xl border-2 border-slate-200 dark:border-slate-700 flex items-center justify-between gap-4 hover:border-electric-500 transition-colors"
-              >
-                <div>
-                  <h4 className="font-bold text-sm text-slate-900 dark:text-white">{c.name}</h4>
-                  <p className="text-xs text-slate-500">{c.tagline}</p>
-                </div>
-                <button
-                  onClick={() => handleLoadCurated(c)}
-                  className="btn-tactile-electric px-4 py-2 text-xs shrink-0"
-                >
-                  Start Path ➔
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
+        <section className="tile-tactile max-w-xl mx-auto p-6 text-center space-y-3">
+          <CheckCircle2 className="mx-auto text-teal-600" size={32} />
+          <h2 className="text-xl font-bold">{queue.length ? 'Activities finished. Review is still open.' : 'All tasks complete'}</h2>
+          <button className="underline" onClick={() => navigate('/roadmap')}>Open Topics</button>
+        </section>
       )}
 
       {adaptiveState?.recommendations?.filter(r => r.surface === 'NOW' && (!selectedSubjectId || !r.subjectId || r.subjectId === selectedSubjectId)).map(rec => (

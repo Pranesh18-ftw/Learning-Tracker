@@ -138,6 +138,7 @@ export function generateRecommendations({
 
       recommendations.push({
         id: recId,
+        hypothesisKey: hypo.key,
         type: RECOMMENDATION_TYPES.RECOVERY_MOMENTUM,
         surface: 'NOW',
         title: 'Welcome back. Let’s restore momentum.',
@@ -148,7 +149,7 @@ export function generateRecommendations({
         isAccepted: isAlreadyAccepted,
         actions: {
           acceptLabel: 'Focus on 1 Core Milestone',
-          rejectLabel: 'Show Full Roadmap',
+          rejectLabel: 'Keep current plan',
           whyLabel: 'Why this approach?'
         }
       });
@@ -163,6 +164,7 @@ export function generateRecommendations({
 
       recommendations.push({
         id: recId,
+        hypothesisKey: hypo.key,
         type: RECOMMENDATION_TYPES.PREREQUISITE_SCAFFOLD,
         surface: 'PATH',
         title: 'Recommended: 10-min Prerequisite Review',
@@ -172,7 +174,7 @@ export function generateRecommendations({
         expectedBenefit: 'Prevents repeated dead-ends while maintaining full high standards.',
         isAccepted: isAlreadyAccepted,
         actions: {
-          acceptLabel: 'Insert Prerequisite Check',
+          acceptLabel: 'Start 10-min review',
           rejectLabel: 'Proceed Directly',
           revertLabel: 'Revert Route Adjustment',
           whyLabel: 'Why this review?'
@@ -187,6 +189,7 @@ export function generateRecommendations({
       const recId = 'rec_resource_simulation';
       recommendations.push({
         id: recId,
+        hypothesisKey: hypo.key,
         type: RECOMMENDATION_TYPES.RESOURCE_MODE,
         surface: 'PATH',
         title: 'Simulation & Derivation Mode Active',
@@ -212,17 +215,18 @@ export function generateRecommendations({
 
       recommendations.push({
         id: recId,
+        hypothesisKey: hypo.key,
         type: RECOMMENDATION_TYPES.SPACED_RETRIEVAL,
         surface: 'NOW',
         title: 'Spaced Retrieval: Quick 5-Min Memory Check',
         badge: 'Active Recall',
         reason: 'A concept you worked on several days ago is ready for memory consolidation.',
         evidenceSummary: 'Previous reflection indicated recall effort; spaced retrieval locks it into long-term memory.',
-        expectedBenefit: 'Cuts future relearning time in half.',
+        expectedBenefit: 'Checks which ideas you can still explain without notes.',
         isAccepted: isAlreadyAccepted,
         actions: {
           acceptLabel: 'Quick Retrieval Check',
-          rejectLabel: 'Skip for Today',
+          rejectLabel: 'Skip for a week',
           whyLabel: 'Why retrieve now?'
         }
       });

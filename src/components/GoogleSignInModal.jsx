@@ -1,49 +1,23 @@
-/**
- * GoogleSignInModal.jsx
- *
- * Tactile, Lightweight Google Sign-In & Minimal Onboarding Modal.
- *
- * Part 3, 5, 6, 7 UX Hardening:
- * - Viewport-level dialog layer via React Portal (properly centered, never attached to header).
- * - Honest account value proposition:
- *   Title: "Create your Learning Tracker identity"
- *   Copy: "Sign in with Google to attach this learning profile to a real account. Your learning data stays on this device for now."
- *   Primary: [ Continue with Google ]
- *   Secondary: "Continue without an account" (choice, not a gate)
- *   Truthful note: "Account sync across devices will be available when cloud sync is connected."
- * - Zero claims of cloud backup, multi-device sync, or cross-device restoration.
- * - Background interaction blocked, body scroll locked while modal is open.
- */
-
 import React, { useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Compass,
-  ArrowRight,
   ShieldCheck,
   AlertCircle,
   X
 } from 'lucide-react';
 import { signInWithGoogle, hasExistingLocalData } from '../services/authService';
-import { loadIdentity, saveIdentity } from '../utils/identityRealityResolver';
-import SymbioteSignInEffect from './SymbioteSignInEffect';
-
 import { useDialogA11y } from '../utils/a11y';
 
 const GoogleSignInModal = ({
   isOpen,
   onClose,
-  onSuccess,
-  startOnboarding = false
+  onSuccess
 }) => {
-  const [step, setStep] = useState(startOnboarding ? 'minimal_onboarding' : 'initial'); // 'initial' | 'local_data_prompt' | 'minimal_onboarding' | 'complete'
+  const [step, setStep] = useState('initial');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const modalContainerRef = useRef(null);
-
-  // Minimal onboarding fields
-  const [targetGoal, setTargetGoal] = useState('Embedded Systems Internship');
-  const [weekdayMinutes, setWeekdayMinutes] = useState(35);
 
   // Accessible dialog handling (Escape key, focus trapping, return focus, scroll lock)
   useDialogA11y({
@@ -84,38 +58,12 @@ const GoogleSignInModal = ({
         return;
       }
 
-      // Check if user already has an active goal configured
-      const identity = loadIdentity();
-      if (!identity.destination?.primaryGoal || identity.destination.primaryGoal === 'Embedded Systems Internship') {
-        // Offer quick 1-step alignment with real authenticated user
-        setStep('minimal_onboarding');
-      } else {
-        onSuccess && onSuccess(res.user);
-        onClose && onClose();
-      }
+      onSuccess?.(res.user);
+      onClose?.();
     } else {
       setError(res.error || 'Authentication could not be completed.');
       setStep('initial');
     }
-  };
-
-  const handleFinishOnboarding = () => {
-    const current = loadIdentity();
-    saveIdentity({
-      ...current,
-      destination: {
-        ...current.destination,
-        primaryGoal: targetGoal.trim() || 'Embedded Systems Internship',
-        statement: `I want to build capability toward ${targetGoal.trim()}.`
-      },
-      timeReality: {
-        ...current.timeReality,
-        weekdayMinutes: Number(weekdayMinutes) || 35
-      }
-    });
-
-    onSuccess && onSuccess();
-    onClose && onClose();
   };
 
   const modalContent = (
@@ -166,7 +114,6 @@ const GoogleSignInModal = ({
             )}
 
             <div className="space-y-2.5 pt-1">
-              <SymbioteSignInEffect proximityRadius={160} pullStrength={6}>
                 <button
                   type="button"
                   id="modal-google-signin-btn"
@@ -194,7 +141,6 @@ const GoogleSignInModal = ({
                   </svg>
                   <span>{loading ? 'Connecting...' : 'Continue with Google'}</span>
                 </button>
-              </SymbioteSignInEffect>
 
               <button
                 type="button"
@@ -224,7 +170,7 @@ const GoogleSignInModal = ({
           <div className="space-y-5" id="auth-modal-step-local-prompt">
             <div className="text-center space-y-1.5">
               <span className="text-2xl">💾</span>
-              <h3 className="font-display font-black text-xl text-slate-900 dark:text-white">
+              <h3 id="google-auth-modal-title" className="font-display font-black text-xl text-slate-900 dark:text-white">
                 Existing Learning History Detected
               </h3>
               <p className="text-xs text-slate-500">
@@ -262,7 +208,7 @@ const GoogleSignInModal = ({
                 <div>
                   <h4 className="font-bold text-sm text-slate-900 dark:text-white">Start Fresh Profile</h4>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Initialize a clean account on this device. (Your current local data is archived)
+                    Keep guest history separate. If you’ve used this account here before, its saved work will reopen.
                   </p>
                 </div>
               </button>
@@ -275,67 +221,6 @@ const GoogleSignInModal = ({
                 Continue without an account
               </button>
             </div>
-          </div>
-        )}
-
-        {/* ── STEP 3: MINIMAL ONBOARDING (No Questionnaire) ── */}
-        {step === 'minimal_onboarding' && (
-          <div className="space-y-5" id="auth-modal-step-minimal-onboarding">
-            <div className="text-center space-y-1">
-              <span className="text-2xl">🎯</span>
-              <h3 className="font-display font-black text-xl text-slate-900 dark:text-white">
-                One Honest Question
-              </h3>
-              <p className="text-xs text-slate-500">
-                Tell us what you're working toward. You can adjust this anytime in Identity.
-              </p>
-            </div>
-
-            <div className="space-y-4 pt-1">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  What is your primary goal or target milestone?
-                </label>
-                <input
-                  type="text"
-                  value={targetGoal}
-                  onChange={(e) => setTargetGoal(e.target.value)}
-                  placeholder="e.g. Embedded Systems Internship, Firmware Mastery..."
-                  className="w-full bg-slate-50 dark:bg-slate-800 border-2 border-slate-200 dark:border-slate-700 rounded-2xl p-3 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-electric-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                  How much focused time do you realistically have on weekdays?
-                </label>
-                <div className="grid grid-cols-4 gap-2">
-                  {[20, 35, 45, 60].map(mins => (
-                    <button
-                      key={mins}
-                      type="button"
-                      onClick={() => setWeekdayMinutes(mins)}
-                      className={`py-2 rounded-xl text-xs font-bold transition-all ${
-                        weekdayMinutes === mins
-                          ? 'bg-electric-600 text-white shadow-xs'
-                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-                      }`}
-                    >
-                      {mins}m
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleFinishOnboarding}
-              className="btn-tactile-electric w-full py-3 text-xs flex items-center justify-center gap-2 shadow-md cursor-pointer mt-2"
-            >
-              <span>Enter Knowledge World</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
           </div>
         )}
 

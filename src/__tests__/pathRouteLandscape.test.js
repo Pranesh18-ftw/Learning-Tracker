@@ -1,7 +1,6 @@
 import {
   resolveDestination,
   resolveTaskMode,
-  resolveRouteType,
   resolveWhyThisNext,
   buildWeeklyRouteStops,
   detectRecoveryNeeds,

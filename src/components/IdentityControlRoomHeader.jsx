@@ -14,7 +14,7 @@ const IdentityControlRoomHeader = ({
   activeSection,
   onSelectSection
 }) => {
-  const goal = identity?.destination?.primaryGoal || 'Stem Mastery';
+  const goal = identity?.destination?.primaryGoal || 'No goal yet';
   const hwCount = (identity?.resources?.hardware || []).length;
   const mins = identity?.timeReality?.weekdayMinutes || 35;
 

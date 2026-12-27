@@ -12,15 +12,13 @@ import AchievementsPage from './pages/AchievementsPage';
 import TrajectoryPage from './pages/TrajectoryPage';
 import NotFoundPage from './pages/NotFoundPage';
 import Onboarding from './onboarding/Onboarding';
-import CustomCursor from './components/CustomCursor';
 import SpiderRevisionOverlay from './components/SpiderRevisionOverlay';
 import { RoadmapProvider, useRoadmap } from './context/RoadmapContext';
 import {
   getDueRevisionTopics,
   isRevisionOverlayPermitted,
   snoozeRevisionReminder,
-  dismissRevisionReminderForSession,
-  recordTopicRevisionConfirmed
+  dismissRevisionReminderForSession
 } from './services/revisionReminderService';
 
 import ErrorBoundary from './components/ErrorBoundary';
@@ -32,6 +30,7 @@ export { TAB_TO_PATH, PATH_TO_TAB, TAB_TITLES };
 function AppContent() {
   const {
     showTutorial,
+    needsTopicChoice,
     completeTutorial,
     setTutorialStepNumber,
     isDarkMode,
@@ -45,6 +44,7 @@ function AppContent() {
     resumeFocusSession,
     openReflectionSession,
     commitFocusSession,
+    submitPracticeCheck,
     abandonFocusSession,
     extendFocusSession,
     startFocusBreak,
@@ -59,8 +59,14 @@ function AppContent() {
     sessions = [],
     settings = {},
     updateSettings,
-    selectLearningContext
+    startFocusSession
   } = useRoadmap();
+  React.useLayoutEffect(() => {
+    const root = document.documentElement;
+    root.toggleAttribute('data-reduce-motion', Boolean(settings.reduceMotion));
+    return () => root.removeAttribute('data-reduce-motion');
+  }, [settings.reduceMotion]);
+
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -127,26 +133,19 @@ function AppContent() {
       isModalOpen: false,
       isPairingActive: false
     });
-    if (permitted) {
+    if (settings.revisionPopup === false && !previewRevisionTopic) {
+      setIsRevisionOverlayOpen(false);
+    } else if (permitted) {
       setIsRevisionOverlayOpen(true);
     }
-  }, [dueRevisionData.mostOverdueTopic, previewRevisionTopic, focusSession]);
+  }, [dueRevisionData.mostOverdueTopic, previewRevisionTopic, focusSession, settings.revisionPopup]);
 
   const handleStartRevision = (topic) => {
-    const topicId = topic.subtaskId || topic.taskId || topic.id;
-    if (topicId && updateSettings) {
-      recordTopicRevisionConfirmed({ updateSettings, topicId });
-    }
-    if (topic.subjectId && selectLearningContext) {
-      selectLearningContext({
-        subjectId: topic.subjectId,
-        phaseId: topic.phaseId,
-        taskId: topic.taskId || topic.id,
-        subtaskId: topic.subtaskId || null
-      });
+    if (!previewRevisionTopic && topic?.taskId) {
+      dismissRevisionReminderForSession();
+      startFocusSession({ ...topic, reviewOnly: true }, 5);
     }
     setPreviewRevisionTopic(null);
-    navigate('/');
     setIsRevisionOverlayOpen(false);
   };
 
@@ -166,10 +165,12 @@ function AppContent() {
   if (focusSession) {
     return (
       <div className="min-h-screen bg-[#141312] text-warmwhite">
-        <CustomCursor />
         <ErrorBoundary fallbackTitle="Focus Space Error">
           <FocusSpace
+            key={focusSession.sessionId}
             session={focusSession}
+            practiceStyle={settings.practiceStyle}
+            onCheck={submitPracticeCheck}
             onBeginRunning={beginFocusRunning}
             onPause={pauseFocusSession}
             onResume={resumeFocusSession}
@@ -197,8 +198,11 @@ function AppContent() {
         return <RoadmapPage />;
       case 'learning-plan':
         return <LearningPlanPage />;
-      case 'stats':
-        return <StatisticsPage />;
+      case 'stats': {
+        const view = new URLSearchParams(location.search).get('view');
+        return <StatisticsPage initialView={['archive', 'mastery'].includes(view) ? view : 'growth'}
+          onViewChange={next => navigate(next === 'growth' ? '/statistics' : '/statistics?view=' + next)} />;
+      }
       case 'achievements':
         return <AchievementsPage />;
       case 'trajectory':
@@ -222,7 +226,7 @@ function AppContent() {
       />
       {/* Adaptive Sunlight & Atmosphere Refraction Light Wash */}
       <div
-        className="fixed inset-0 pointer-events-none z-0 anim-aurora transition-all duration-700"
+        className="fixed inset-0 pointer-events-none z-0 transition-all duration-700"
         style={{
           background: `radial-gradient(ellipse at top left, ${palette?.orb1 || 'rgba(245,158,11,0.22)'} 0%, transparent 55%), radial-gradient(ellipse at bottom right, ${palette?.orb2 || 'rgba(217,119,6,0.14)'} 0%, transparent 50%)`
         }}
@@ -237,7 +241,6 @@ function AppContent() {
         }`}
         aria-hidden="true"
       />
-      <CustomCursor />
       <div className="relative z-10 flex flex-col flex-1">
         <Topbar activeTab={activeTab} setActiveTab={setActiveTab} />
 
@@ -274,7 +277,7 @@ function AppContent() {
       )}
 
       <main className="py-6 sm:py-8 px-3 sm:px-6 lg:px-8 relative w-full min-w-0 flex-1">
-        <div key={activeTab} className="w-full max-w-[min(96vw,1680px)] mx-auto min-w-0 anim-curtain-reveal">
+        <div key={activeTab} className="w-full max-w-[min(96vw,1680px)] mx-auto min-w-0">
           <ErrorBoundary fallbackTitle={`Unable to display ${activeTab} view`}>
             {renderContent()}
           </ErrorBoundary>
@@ -283,8 +286,8 @@ function AppContent() {
 
       <footer className="py-5 border-t border-slate-200 dark:border-slate-800 text-center text-xs font-mono text-slate-500 dark:text-slate-400">
         <div className="w-full max-w-[min(96vw,1680px)] mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
-          <span className="min-w-0 break-words">Learning Tracker · Serious STEM with Tactile Clarity</span>
-          <span className="min-w-0 break-words">© {new Date().getFullYear()} · Truthful Evidence Engine</span>
+          <span className="min-w-0 break-words">Learning Tracker</span>
+          <span className="min-w-0 break-words">© {new Date().getFullYear()}</span>
         </div>
       </footer>
       </div>
@@ -292,7 +295,7 @@ function AppContent() {
       <AchievementNotification />
 
       <SpiderRevisionOverlay
-        isOpen={isRevisionOverlayOpen && !focusSession}
+        isOpen={isRevisionOverlayOpen && !focusSession && !showTutorial && (!needsTopicChoice || Boolean(previewRevisionTopic))}
         dueTopic={dueRevisionData.mostOverdueTopic || previewRevisionTopic}
         totalWaitingCount={dueRevisionData.totalDueCount}
         onStartRevision={handleStartRevision}

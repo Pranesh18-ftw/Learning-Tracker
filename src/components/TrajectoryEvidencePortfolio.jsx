@@ -128,7 +128,7 @@ const TrajectoryEvidencePortfolio = ({
           {capabilities.length > 0 && (
             <div className="space-y-2 pt-2">
               <span className="text-[10px] font-sans font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 block">
-                Capabilities Demonstrated:
+                Related activities
               </span>
               <div className="flex flex-wrap gap-2">
                 {capabilities.map((cap, idx) => (

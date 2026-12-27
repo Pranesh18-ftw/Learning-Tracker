@@ -11,6 +11,7 @@ import { createInMemoryPhoneRepository } from '../server/phone/phoneDurableRepos
 import { setTokenVerifierForTest } from '../server/phone/phoneAuthenticationService';
 import { setFirebaseAdminFirestoreForTest } from '../server/phone/firebaseAdminApp';
 import { handler } from '../../netlify/functions/learning';
+import { learningStages, reviewQueue } from '../utils/learningStages';
 import { syncLearning } from '../services/learningSync';
 
 beforeEach(() => {
@@ -106,13 +107,27 @@ test('cloud sync restores a fresh browser and refuses conflicting writes', async
   expect((await handler({ httpMethod: 'DELETE', headers: { authorization: 'Bearer alice' } })).statusCode).toBe(401);
   const user = { uid: 'alice', getIdToken: async () => 'alice' };
   selectProfile('alice');
-  safeStorageSet('sessions', [{ id: 's', durationMinutes: 4, companionTelemetry: { appName: 'private' } }]);
+  const activity = { id: 't', name: 'Percent discounts', completed: true };
+  const attempt = { id: 's', taskId: 't', phaseId: 'p', subjectId: 'a', durationMinutes: 4,
+    endedAt: '2025-01-01T10:00:00Z', explainWithoutNotes: 'partly', check: { id: 'percent-v1', variant: 0, response: 32 } };
+  safeStorageSet('roadmap', [{ id: 'a', phases: [{ id: 'p', tasks: [activity] }] }]);
+  safeStorageSet('sessions', [{ ...attempt, companionTelemetry: { appName: 'private' } }]);
   await syncLearning(user);
   expect(records.get('alice').content).not.toContain('private');
   localStorage.clear();
   selectProfile('alice');
   expect(await syncLearning(user)).toEqual({ restored: true });
   expect(safeStorageGet('sessions')[0].durationMinutes).toBe(4);
+  const queue = () => reviewQueue(learningStages(safeStorageGet('roadmap'), safeStorageGet('sessions'), [], {}, null, '2025-01-03'));
+  expect(queue()).toMatchObject([{ completed: true, checkRetry: true, lastAnswer: 'partly' }]);
+  safeStorageSet('sessions', [...safeStorageGet('sessions'), { ...attempt, id: 'second', type: 'review',
+    endedAt: '2025-01-02T10:00:00Z', explainWithoutNotes: 'yes', check: { id: 'percent-v1', variant: 1, response: 10 } }]);
+  await syncLearning(user);
+  localStorage.clear();
+  selectProfile('alice');
+  expect(await syncLearning(user)).toEqual({ restored: true });
+  expect(safeStorageGet('sessions')).toHaveLength(2);
+  expect(queue()).toEqual([]);
   safeStorageSet('notes', [{ id: 'changed' }]);
   records.get('alice').revision++;
   await expect(syncLearning(user)).rejects.toThrow('Both copies changed');

@@ -1,23 +1,16 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
-import { safeStorageSet, safeStorageGet } from '../utils/storage';
+import { safeStorageSet } from '../utils/storage';
 import { RoadmapProvider, useRoadmap } from '../context/RoadmapContext';
-import {
-  isTaskCompleted,
-  isPhaseCompleted,
-  isSubjectCompleted,
-  getTaskProgress,
-  getPhaseProgress,
-  getSubjectProgress
-} from '../utils/roadmapProgressResolver';
+import { getTaskProgress } from '../utils/roadmapProgressResolver';
 import { buildSubjectTopology } from '../utils/conceptRelationshipResolver';
-import { buildWeeklyRouteStops, resolveDestination } from '../utils/pathRouteResolver';
+import { buildWeeklyRouteStops } from '../utils/pathRouteResolver';
 import { resolveCapabilityMap } from '../utils/trajectoryResolver';
 import { resolveDevelopmentSummary, buildDevelopmentTimeline } from '../utils/growthEvidenceResolver';
 import { buildArchiveArtifacts } from '../utils/archiveEvidenceResolver';
 import { generateRecommendations } from '../adaptive/recommendationEngine';
-import { loadIdentity, saveIdentity, DEFAULT_IDENTITY } from '../utils/identityRealityResolver';
+import { loadIdentity, saveIdentity } from '../utils/identityRealityResolver';
 
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -122,7 +115,7 @@ describe('P1.6 Cross-Surface Integration and Canonical-Reality Audit', () => {
 
     const subject = capturedContext.subjects[0];
     const phase = subject.phases[0];
-    const task = phase.tasks[0];
+    expect(phase.tasks[0].id).toBe(GOLDEN_TASK_ID);
     const nextSubtask = capturedContext.getNextSubtask();
 
     // 1. NOW: nextSubtask holds canonical identifiers
@@ -331,17 +324,17 @@ describe('P1.6 Cross-Surface Integration and Canonical-Reality Audit', () => {
       });
     });
 
-    // Sessions record has unassisted recall verification
+    // The session records the learner’s own rating.
     expect(capturedContext.sessions.length).toBe(1);
     const session = capturedContext.sessions[0];
     expect(session.explainWithoutNotes).toBe('yes');
     expect(session.durationMinutes).toBe(30);
 
-    // TRAJECTORY elevates capability to DEMONSTRATED because of verified recall!
+    // Self-reports document practice without establishing correctness.
     trajectory = resolveCapabilityMap(capturedContext.subjects, capturedContext.sessions);
     rcCap = trajectory.clusters.flatMap(c => c.capabilities).find(cap => cap.id === 'cap-rc');
-    expect(rcCap.statusKey).toBe('DEMONSTRATED');
-    expect(rcCap.evidence[0]).toMatch(/Demonstrated unassisted retrieval without reference notes/i);
+    expect(rcCap.statusKey).toBe('PRACTICED');
+    expect(rcCap.evidence[0]).toMatch(/Practiced/i);
 
     // ------------------------------------------------------------
     // STATE 7: Real evidence in Archive & Growth
@@ -368,7 +361,7 @@ describe('P1.6 Cross-Surface Integration and Canonical-Reality Audit', () => {
     // Session removed
     expect(capturedContext.sessions.length).toBe(0);
 
-    // TRAJECTORY rolls back from DEMONSTRATED to PRACTICED
+    // The earlier practice remains after undo.
     trajectory = resolveCapabilityMap(capturedContext.subjects, capturedContext.sessions);
     rcCap = trajectory.clusters.flatMap(c => c.capabilities).find(cap => cap.id === 'cap-rc');
     expect(rcCap.statusKey).toBe('PRACTICED');
@@ -406,7 +399,7 @@ describe('P1.6 Cross-Surface Integration and Canonical-Reality Audit', () => {
     expect(capturedContext.sessions.length).toBe(1);
     trajectory = resolveCapabilityMap(capturedContext.subjects, capturedContext.sessions);
     rcCap = trajectory.clusters.flatMap(c => c.capabilities).find(cap => cap.id === 'cap-rc');
-    expect(rcCap.statusKey).toBe('DEMONSTRATED');
+    expect(rcCap.statusKey).toBe('PRACTICED');
   });
 
   // ============================================================
@@ -426,6 +419,7 @@ describe('P1.6 Cross-Surface Integration and Canonical-Reality Audit', () => {
       currentContext: {}
     });
 
+    expect(recs).toEqual([]);
     // Panel opening/viewing does not mutate underlying domain state
     const identityAfter = loadIdentity();
     expect(JSON.stringify(identityBefore)).toEqual(JSON.stringify(identityAfter));
@@ -599,6 +593,7 @@ describe('P1.6 Cross-Surface Integration and Canonical-Reality Audit', () => {
       });
     });
 
+    expect(capturedContext.unlockedAchievements.length).toBeGreaterThanOrEqual(countAfterFirst);
     // 'first-task' is NOT duplicated
     const firstTaskOccurrences = capturedContext.unlockedAchievements.filter(id => id === 'first-task').length;
     expect(firstTaskOccurrences).toBe(1);

@@ -166,9 +166,9 @@ export function buildArchiveArtifacts({
     const concept = ctx.subtaskName || ctx.taskName || s.notes?.split('—')[0]?.trim() || 'Core Concept';
 
     const hasNotes = Boolean(s.notes && s.notes.trim().length > 0 && !s.notes.startsWith('Completed without notes'));
-    const isVerifiedEvidence = s.explainWithoutNotes === 'yes' && hasNotes;
+    const hasRecallReport = s.explainWithoutNotes === 'yes' && hasNotes;
 
-    if (isVerifiedEvidence) {
+    if (hasRecallReport) {
       const artifactId = `art-ev-${s.id || idx}`;
       const isFirst = !hasRecordedFirstEvidence;
       if (isFirst) hasRecordedFirstEvidence = true;
@@ -176,19 +176,19 @@ export function buildArchiveArtifacts({
       artifacts.push({
         id: artifactId,
         type: 'evidence',
-        title: `Derived & Explained: ${concept}`,
-        subheading: 'Active Retrieval & Explanation',
+        title: `Self-reported recall · ${concept}`,
+        subheading: 'Practice reflection',
         conceptName: concept,
-        domain: ctx.subjectName || 'Electronics',
+        domain: ctx.subjectName || 'Practice',
         domainColor: resolveDomainColor(ctx.subjectName),
         date: dateVal,
         displayDate: formatArchiveDate(dateVal),
         monthGroup: formatArchiveMonth(dateVal),
         quote: s.notes || 'Unassisted recall reflection.',
-        durationMinutes: s.durationMinutes || 25,
+        durationMinutes: s.durationMinutes || 0,
         weight: isFirst ? 'hero' : 'medium',
         isFirst,
-        firstLabel: isFirst ? 'FIRST UNASSISTED RECALL' : null,
+        firstLabel: isFirst ? 'FIRST RECALL REPORT' : null,
         isPinned: pinnedSet.has(artifactId),
         annotation: annotations[artifactId] || null,
         links: {
@@ -215,7 +215,7 @@ export function buildArchiveArtifacts({
         title: `Note to Future Me`,
         subheading: `Conceptual Realization · ${concept}`,
         conceptName: concept,
-        domain: ctx.subjectName || 'Electronics',
+        domain: ctx.subjectName || 'Practice',
         domainColor: resolveDomainColor(ctx.subjectName),
         date: dateVal,
         displayDate: formatArchiveDate(dateVal),

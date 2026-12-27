@@ -39,6 +39,7 @@ import {
   validateFocusSessionContract,
   validateFocusTelemetry
 } from '../shared/focusIntegrityProtocol';
+import * as phoneBeta from '../shared/phoneBeta';
 import FocusSpace from '../components/FocusSpace';
 import IdentityDevicesAndPrivacy from '../components/IdentityDevicesAndPrivacy';
 
@@ -321,7 +322,8 @@ describe('Focus Integrity Companion Subsystem', () => {
   // TEST GROUP 5: UI Integration Tests (FocusSpace & Identity)
   // =========================================================================
   describe('UI Integration & Additive Rendering', () => {
-    test('FocusSpace ready screen shows "Focus Integrity unavailable" when phone is not paired (Prompt #25)', () => {
+    afterEach(() => jest.restoreAllMocks());
+    test('the locked ready screen lets learners start without a phone', () => {
       const mockSession = {
         id: 'sess-test-01',
         sessionId: 'sess-test-01',
@@ -335,10 +337,12 @@ describe('Focus Integrity Companion Subsystem', () => {
         root.render(<FocusSpace session={mockSession} />);
       });
 
-      expect(container.textContent).toContain('Focus Integrity unavailable');
+      expect(container.textContent).toContain('START FOCUS');
+      expect(container.textContent).not.toMatch(/Phone Paired|Phone Connected/);
     });
 
     test('FocusSpace ready screen shows "Focus Integrity: Phone Paired" when phone is paired (Prompt #35)', () => {
+      jest.spyOn(phoneBeta, 'isPhonePairingLocked').mockReturnValue(false);
       const token = generatePairingToken();
       confirmDevicePairing(token.token, { deviceName: 'Galaxy S25' });
 
@@ -362,6 +366,7 @@ describe('Focus Integrity Companion Subsystem', () => {
     });
 
     test('FocusSpace reflection screen renders honest evidence breakdown when telemetry exists', () => {
+      jest.spyOn(phoneBeta, 'isPhonePairingLocked').mockReturnValue(false);
       const token = generatePairingToken();
       confirmDevicePairing(token.token, { deviceName: 'Galaxy S25' });
 

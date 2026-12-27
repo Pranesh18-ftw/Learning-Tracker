@@ -9,17 +9,17 @@
 
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
+// Exercise the connected UI only in this suite. phoneBeta.test.js covers the production lock.
+jest.mock('../shared/phoneBeta', () => ({ isPhonePairingLocked: () => false }));
 import FocusSpace from '../components/FocusSpace';
 import {
   relaySessionStart,
-  relaySessionEnd,
   getAuthHeaderWithDiagnostics,
   setAuthTokenProvider,
   resetAuthTokenProvider
 } from '../services/phoneConnectionClient';
 import {
   notifyFocusStarted,
-  notifyFocusEnded,
   isCompanionPaired,
   isCompanionReachable,
   isCompanionConnected,
@@ -223,6 +223,9 @@ describe('Phone Connection Truthfulness & Focus Session Relay Diagnostics', () =
         }
       };
 
+      expect(mockAuthObj.currentUser).toBeNull();
+      await mockAuthObj.authStateReady();
+      expect(await mockAuthObj.currentUser.getIdToken()).toBe('delayed_id_token');
       // Test bounded wait mechanism directly
       await waitForAuthReady(1000);
       const res = await getAuthHeaderWithDiagnostics({ waitForAuth: true, timeoutMs: 1000 });
@@ -400,7 +403,7 @@ describe('Phone Connection Truthfulness & Focus Session Relay Diagnostics', () =
       expect(container.textContent).not.toContain('● Connected');
     });
 
-    test('8. Reflection screen empty state shows "Phone not connected (not paired)" when no companion is paired', () => {
+    test('8. Reflection hides the phone panel without a paired device', () => {
       const mockSession = {
         sessionId: 'sess_reflect_no_phone',
         status: 'reflection',
@@ -413,9 +416,8 @@ describe('Phone Connection Truthfulness & Focus Session Relay Diagnostics', () =
         root.render(<FocusSpace session={mockSession} />);
       });
 
-      expect(container.textContent).toContain('Phone not connected (Phone not paired)');
-      expect(container.textContent).toContain('Phone not paired');
-      expect(container.textContent).toContain('Phone not connected');
+      expect(container.textContent).toContain('Your own rating');
+      expect(container.textContent).not.toMatch(/Phone Paired|Phone Connected|FOCUS INTEGRITY EVIDENCE/);
     });
   });
 

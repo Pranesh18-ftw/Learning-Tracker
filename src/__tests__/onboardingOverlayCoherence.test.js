@@ -18,7 +18,7 @@
 
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import Onboarding, { ONBOARDING_STATES } from '../onboarding/Onboarding';
+import Onboarding from '../onboarding/Onboarding';
 import GoogleSignInModal from '../components/GoogleSignInModal';
 import Topbar from '../components/Topbar';
 import IdentityDevicesAndPrivacy from '../components/IdentityDevicesAndPrivacy';
@@ -116,7 +116,7 @@ describe('UX Hardening — Overlay Coherence, Responsive Layout & Auth Entry', (
     // Invariant: Now Path Setup is active, Welcome is unmounted
     expect(document.querySelector('#onboarding-step-welcome')).toBeNull();
     expect(document.querySelector('#onboarding-step-path-setup')).not.toBeNull();
-    expect(document.querySelector('#onboarding-step-path-setup').textContent).toMatch(/Choose your starting path/i);
+    expect(document.querySelector('#onboarding-step-path-setup').textContent).toMatch(/What do you want to learn/i);
     expect(onStepChange).toHaveBeenCalledWith(2);
   });
 

@@ -16,6 +16,8 @@
   "scripts": {
     "start": "react-scripts start",
     "build": "react-scripts build",
+    "postbuild": "node scripts/prepare-offline.cjs",
+    "test:offline": "node scripts/check-offline.cjs",
     "test": "react-scripts test",
     "eject": "react-scripts eject",
     "clean:unicode": "node clean-unicode.js",

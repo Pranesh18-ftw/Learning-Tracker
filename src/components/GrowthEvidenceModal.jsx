@@ -46,7 +46,7 @@ const GrowthEvidenceModal = ({ event, onClose }) => {
         <div className="space-y-1.5 pr-8">
           <div className="flex items-center gap-2">
             <span className="px-2.5 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300 dark:border-emerald-700/60 text-emerald-700 dark:text-emerald-300 font-mono text-[10px] font-bold uppercase tracking-wider">
-              Verified Evidence Record
+              Practice record
             </span>
             <span className="font-mono text-xs text-slate-400">
               {event.displayDate}
@@ -75,10 +75,10 @@ const GrowthEvidenceModal = ({ event, onClose }) => {
 
           <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-1">
             <span className="text-[10px] text-slate-400 uppercase font-bold block flex items-center gap-1">
-              <CheckCircle2 className="w-3 h-3 text-emerald-500" /> Recall Status
+              <CheckCircle2 className="w-3 h-3 text-emerald-500" /> Your recall rating
             </span>
             <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">
-              {event.explainWithoutNotes === 'yes' ? 'Explained without notes' : 'Partly from memory'}
+              {event.explainWithoutNotes === 'yes' ? 'Confident' : event.explainWithoutNotes === 'partly' ? 'Partly' : event.explainWithoutNotes === 'no' ? 'Needs another try' : 'Not rated'}
             </span>
           </div>
         </div>

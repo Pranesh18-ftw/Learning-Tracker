@@ -20,7 +20,7 @@
  */
 
 import { normalizeRoadmapInput } from '../services/roadmapBridge/roadmapNormalizer';
-import { AUDIT_DOMAINS, getGeneratedCharterPrompts } from '../fixtures/roadmapBridgeV24/auditPrompts';
+import { getGeneratedCharterPrompts } from '../fixtures/roadmapBridgeV24/auditPrompts';
 import { EMBEDDED_SYSTEMS_CLAUDE_OUTPUT } from '../fixtures/roadmapBridgeV24/embeddedSystemsClaudeFixture';
 import { EMBEDDED_SYSTEMS_GPT_OUTPUT } from '../fixtures/roadmapBridgeV24/embeddedSystemsGptFixture';
 import { CONTROL_SYSTEMS_OUTPUT } from '../fixtures/roadmapBridgeV24/controlSystemsFixture';

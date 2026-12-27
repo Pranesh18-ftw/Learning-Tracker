@@ -47,6 +47,7 @@ const AdaptiveInterventionCard = ({
     actions = {}
   } = recommendation;
 
+  const adviceOnly = type === RECOMMENDATION_TYPES.RESOURCE_MODE || type === RECOMMENDATION_TYPES.ENVIRONMENT_FOCUS;
   // Icon selector based on recommendation type
   const getBadgeIcon = () => {
     switch (type) {
@@ -82,7 +83,7 @@ const AdaptiveInterventionCard = ({
               <span>{badge || 'Route Calibration'}</span>
             </span>
 
-            {isAccepted && (
+            {isAccepted && !adviceOnly && (
               <span className="flex items-center gap-1 text-[10px] font-mono font-bold text-emerald-600 dark:text-emerald-400">
                 <Check className="w-3 h-3 stroke-[3]" />
                 <span>Active Calibration</span>
@@ -101,7 +102,10 @@ const AdaptiveInterventionCard = ({
 
         {/* Action Controls */}
         <div className="flex items-center gap-2 shrink-0 pt-1 sm:pt-0">
-          {isAccepted ? (
+          {adviceOnly ? (type === RECOMMENDATION_TYPES.ENVIRONMENT_FOCUS && (
+            <button type="button" className="px-3 py-2 text-xs font-mono font-bold"
+              onClick={() => onReject?.(id, recommendation.hypothesisKey || id)}>Dismiss for a week</button>
+          )) : isAccepted ? (
             <button
               type="button"
               onClick={() => onRevert && onRevert(id)}
@@ -114,7 +118,7 @@ const AdaptiveInterventionCard = ({
             <>
               <button
                 type="button"
-                onClick={() => onReject && onReject(id, recommendation.type)}
+                onClick={() => onReject && onReject(id, recommendation.hypothesisKey || id)}
                 className="px-3 py-2 rounded-xl text-xs font-mono font-bold text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 transition-colors"
               >
                 {actions.rejectLabel || 'Not for me'}

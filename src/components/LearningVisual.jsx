@@ -78,7 +78,7 @@ const CapacitorInteractiveStage = ({ visual }) => {
   const [resistanceKohm, setResistanceKohm] = useState(10); // kΩ (10 kilo-ohms)
   const [isCharging, setIsCharging] = useState(true);
   const [modelTimeSeconds, setModelTimeSeconds] = useState(0.5); // elapsed time t in seconds
-  const [isPlaying, setIsPlaying] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(false);
 
   const supplyVoltage = 10.0; // Vs = 10V
   const rOhms = resistanceKohm * 1e3;
@@ -285,7 +285,7 @@ const CapacitorInteractiveStage = ({ visual }) => {
           onClick={() => setIsPlaying(!isPlaying)}
           className="text-[11px] font-mono text-blue-200 underline hover:text-white"
         >
-          {isPlaying ? '⏸ Pause Time' : '▶ Resume Time'}
+          {isPlaying ? '⏸ Pause Time' : '▶ Play simulation'}
         </button>
         <span className="text-[11px] font-mono text-blue-200">
           {isCharging ? 'V_C = V_S(1 - e^-t/τ)' : 'V_C = V_0 · e^-t/τ'}

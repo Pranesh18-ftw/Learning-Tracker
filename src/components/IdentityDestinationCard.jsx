@@ -26,15 +26,12 @@ const IdentityDestinationCard = ({
   onUpdateDestination
 }) => {
   const [isEditing, setIsEditing] = useState(false);
-  const [primaryGoal, setPrimaryGoal] = useState(destination.primaryGoal || 'Embedded Systems Internship');
-  const [statement, setStatement] = useState(destination.statement || 'I want to become genuinely capable of building embedded systems.');
-  const [targetRole, setTargetRole] = useState(destination.targetRole || 'Embedded Systems Engineer');
-  const [industry, setIndustry] = useState(destination.industry || 'Consumer & Industrial Hardware');
-  const [targetTimeline, setTargetTimeline] = useState(destination.targetTimeline || '2027 Placement');
-  const [secondaryGoals, setSecondaryGoals] = useState(destination.secondaryGoals || [
-    'Build real physical hardware',
-    'Understand electronics deeply from first principles'
-  ]);
+  const [primaryGoal, setPrimaryGoal] = useState(destination.primaryGoal || '');
+  const [statement, setStatement] = useState(destination.statement || '');
+  const [targetRole, setTargetRole] = useState(destination.targetRole || '');
+  const [industry, setIndustry] = useState(destination.industry || '');
+  const [targetTimeline, setTargetTimeline] = useState(destination.targetTimeline || '');
+  const [secondaryGoals, setSecondaryGoals] = useState(destination.secondaryGoals || []);
   const [newSecondaryInput, setNewSecondaryInput] = useState('');
   const [showCareerDetails, setShowCareerDetails] = useState(false);
 
@@ -127,7 +124,7 @@ const IdentityDestinationCard = ({
             />
           ) : (
             <div className="text-xl sm:text-2xl font-display font-black text-slate-900 dark:text-white tracking-tight">
-              {primaryGoal}
+              {primaryGoal || 'No goal set yet'}
             </div>
           )}
         </div>
@@ -147,7 +144,7 @@ const IdentityDestinationCard = ({
             />
           ) : (
             <p className="text-sm font-medium text-slate-700 dark:text-slate-300 font-sans italic leading-relaxed">
-              "{statement}"
+              {statement || 'Add a reason when you’re ready.'}
             </p>
           )}
         </div>

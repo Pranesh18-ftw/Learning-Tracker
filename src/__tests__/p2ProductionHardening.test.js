@@ -15,7 +15,6 @@ import ErrorBoundary from '../components/ErrorBoundary';
 import { useDialogA11y, trapFocus, getFocusableElements } from '../utils/a11y';
 import Topbar from '../components/Topbar';
 import TaskCompletionModal from '../components/TaskCompletionModal';
-import Onboarding from '../onboarding/Onboarding';
 
 jest.mock('react-router-dom', () => ({
   useNavigate: () => jest.fn(),

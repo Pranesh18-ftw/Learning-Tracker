@@ -91,7 +91,7 @@ describe('Archive Living Museum & Artifact Evidence Landscape', () => {
     expect(projectArtifact.firstLabel).toBe('FIRST PRACTICAL BUILD');
   });
 
-  test('buildArchiveArtifacts generates verified evidence artifacts with verbatim quotes', () => {
+  test('buildArchiveArtifacts labels self-reported recall with verbatim quotes', () => {
     const artifacts = buildArchiveArtifacts({
       roadmap: sampleRoadmap,
       sessions: sampleSessions,
@@ -102,9 +102,9 @@ describe('Archive Living Museum & Artifact Evidence Landscape', () => {
     const evidenceArtifact = artifacts.find(a => a.type === 'evidence');
     expect(evidenceArtifact).toBeDefined();
     expect(evidenceArtifact.quote).toContain('Derived V = IR');
-    expect(evidenceArtifact.subheading).toContain('Active Retrieval');
+    expect(evidenceArtifact.subheading).toBe('Practice reflection');
     expect(evidenceArtifact.isFirst).toBe(true);
-    expect(evidenceArtifact.firstLabel).toBe('FIRST UNASSISTED RECALL');
+    expect(evidenceArtifact.firstLabel).toBe('FIRST RECALL REPORT');
   });
 
   // 2. Recovery Artifacts ("The Return")

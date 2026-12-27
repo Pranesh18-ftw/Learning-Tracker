@@ -11,6 +11,7 @@
  * - If not enough data exists, state it honestly.
  */
 
+import { learningStages, topicKey } from './learningStages';
 import { parseLocalDateKey } from './dateUtils';
 import { TELEMETRY_PROVENANCE } from '../shared/focusIntegrityProtocol';
 
@@ -68,8 +69,8 @@ export function resolveDevelopmentSummary(sessions = [], taskCompletions = [], r
   const hasEnoughData = totalSessionsCount >= 3 || totalCompletionsCount >= 4;
 
   // Real evidence counts
-  const explainedWithoutNotesCount = filteredSessions.filter(s => s.explainWithoutNotes === 'yes').length +
-    filteredCompletions.filter(c => c.explainWithoutNotes === 'yes').length;
+  const explainedWithoutNotesCount = filteredSessions.filter(s =>
+    !s.partial && s.explainWithoutNotes === 'yes' && Number(s.durationMinutes || s.duration) >= 1).length;
 
   const validDurations = filteredSessions
     .map(s => Number(s.durationMinutes || (s.duration ? s.duration / 60 : 0)) || 0)
@@ -93,15 +94,15 @@ export function resolveDevelopmentSummary(sessions = [], taskCompletions = [], r
 
     // Check independence or recall signals
     if (explainedWithoutNotesCount >= 2) {
-      headline = "You are working more independently than you were a month ago.";
-      supportingEvidence = `${explainedWithoutNotesCount} recent sessions required no reference notes to explain concepts.`;
+      headline = "You reported recalling material without notes.";
+      supportingEvidence = `${explainedWithoutNotesCount} sessions with confident self-ratings. Check an example to compare.`;
     } else if (medianRecent > medianEarlier && medianEarlier > 0) {
       const delta = Math.round(medianRecent - medianEarlier);
-      headline = "You are sustaining difficult work for longer periods.";
+      headline = "Your recent sessions lasted longer.";
       supportingEvidence = `Median session duration expanded by +${delta} min from your initial baseline.`;
     } else {
-      headline = "You have established a solid conceptual foundation.";
-      supportingEvidence = `You've completed ${totalSessionsCount} focused sessions with consistent application.`;
+      headline = "Your practice history is growing.";
+      supportingEvidence = `You recorded ${totalSessionsCount} sessions and ${totalCompletionsCount} activity completions.`;
     }
   }
 
@@ -178,16 +179,16 @@ export function buildDevelopmentTimeline(sessions = [], taskCompletions = [], ro
 
     if (isExplicitRecall) {
       type = 'EVIDENCE';
-      title = `Explained ${conceptName} without notes`;
+      title = `Reported explaining ${conceptName} without notes`;
     } else if (
       lowerConcept.includes('project') || lowerConcept.includes('build') || lowerConcept.includes('prototype') || lowerConcept.includes('monitor') ||
       lowerNotes.includes('project') || lowerNotes.includes('build') || lowerNotes.includes('prototype') || lowerNotes.includes('monitor')
     ) {
       type = 'PROJECT';
-      title = `Completed practical build: ${conceptName}`;
+      title = `Project activity · ${conceptName}`;
     } else if (lowerNotes.includes('transfer') || lowerNotes.includes('derived') || lowerNotes.includes('connected')) {
       type = 'TRANSFER';
-      title = `Derived and applied ${conceptName}`;
+      title = `Reflection on ${conceptName}`;
     }
 
     sessionIdsUsed.add(s.id || `session-${idx}`);
@@ -200,12 +201,12 @@ export function buildDevelopmentTimeline(sessions = [], taskCompletions = [], ro
       type,
       title,
       conceptName,
-      subjectName: ctx.subjectName || 'Electronics',
-      worldConnection: ctx.phaseName && ctx.taskName ? `${ctx.phaseName} → ${ctx.taskName}` : 'Foundational Circuits → Core Principles',
+      subjectName: ctx.subjectName || 'Practice',
+      worldConnection: ctx.phaseName && ctx.taskName ? `${ctx.phaseName} → ${ctx.taskName}` : 'Practice',
       notes: notes || '',
       durationMinutes: duration,
       difficulty: s.difficulty || 'medium',
-      explainWithoutNotes: s.explainWithoutNotes || 'no',
+      explainWithoutNotes: s.explainWithoutNotes || null,
       source: 'session'
     });
   });
@@ -237,13 +238,13 @@ export function buildDevelopmentTimeline(sessions = [], taskCompletions = [], ro
 
     if (isExplicitRecall) {
       type = 'EVIDENCE';
-      title = `Explained ${conceptName} without notes`;
+      title = `Reported explaining ${conceptName} without notes`;
     } else if (
       lowerConcept.includes('project') || lowerConcept.includes('build') || lowerConcept.includes('prototype') ||
       lowerNotes.includes('project') || lowerNotes.includes('build') || lowerNotes.includes('prototype')
     ) {
       type = 'PROJECT';
-      title = `Completed practical build: ${conceptName}`;
+      title = `Project activity · ${conceptName}`;
     }
 
     events.push({
@@ -254,12 +255,12 @@ export function buildDevelopmentTimeline(sessions = [], taskCompletions = [], ro
       type,
       title,
       conceptName,
-      subjectName: ctx.subjectName || 'Electronics',
+      subjectName: ctx.subjectName || 'Practice',
       worldConnection: ctx.phaseName && ctx.taskName ? `${ctx.phaseName} → ${ctx.taskName}` : 'Theory → Practical Implementation',
       notes: notes || '',
       durationMinutes: duration,
       difficulty: c.difficulty || 'medium',
-      explainWithoutNotes: c.explainWithoutNotes || 'no',
+      explainWithoutNotes: c.explainWithoutNotes || null,
       source: 'completion'
     });
   });
@@ -281,14 +282,14 @@ export function buildDevelopmentTimeline(sessions = [], taskCompletions = [], ro
                 displayDate: formatEvidenceDate(dateVal),
                 monthGroup: formatMonthGroup(dateVal),
                 type: isExplicitRecall ? 'EVIDENCE' : 'APPLICATION',
-                title: isExplicitRecall ? `Explained ${st.name} without notes` : `Completed ${st.name} exercise`,
+                title: isExplicitRecall ? `Reported explaining ${st.name} without notes` : `Completed ${st.name} exercise`,
                 conceptName: st.name,
                 subjectName: subj.name,
                 worldConnection: `${ph.name} → ${tk.name}`,
                 notes: st.notes || '',
                 durationMinutes: st.durationMinutes || 0,
                 difficulty: st.difficulty || 'medium',
-                explainWithoutNotes: st.explainWithoutNotes || 'no',
+                explainWithoutNotes: st.explainWithoutNotes || null,
                 source: 'roadmap'
               });
             }
@@ -327,7 +328,7 @@ export function buildDevelopmentTimeline(sessions = [], taskCompletions = [], ro
           notes: `Resumed active practice without losing route continuity. Completed ${current.conceptName} session immediately upon return.`,
           durationMinutes: current.durationMinutes,
           difficulty: 'medium',
-          explainWithoutNotes: 'yes',
+          explainWithoutNotes: null,
           source: 'derived',
           missedDays: diffDays,
           recoveryDays: 1
@@ -354,6 +355,7 @@ export function resolveBeforeAndAfter(roadmap = [], taskCompletions = [], sessio
       (ph.tasks || []).forEach((tk, tIdx) => {
         (tk.subtasks || []).forEach((st, sIdx) => {
           concepts.push({
+            subjectId: subj.id, phaseId: ph.id, taskId: tk.id, subtaskId: st.id,
             id: st.id || `${subj.id}-${ph.id}-${tk.id}-${sIdx}`,
             name: st.name,
             phaseName: ph.name,
@@ -365,6 +367,7 @@ export function resolveBeforeAndAfter(roadmap = [], taskCompletions = [], sessio
         });
         if (!tk.subtasks || tk.subtasks.length === 0) {
           concepts.push({
+            subjectId: subj.id, phaseId: ph.id, taskId: tk.id, subtaskId: null,
             id: tk.id,
             name: tk.name,
             phaseName: ph.name,
@@ -390,25 +393,17 @@ export function resolveBeforeAndAfter(roadmap = [], taskCompletions = [], sessio
   const pool = concepts;
 
   // Earlier state vs Now state
-  // An item is 'proven' ONLY if genuine unassisted retrieval/derivation evidence exists
-  // An item is 'practiced' if completed or in progress
-  // Otherwise it is 'unattempted' (never fabricate 'proven' status for unattempted or unproven items!)
+  const history = new Map(learningStages(roadmap, sessions, taskCompletions, {}, selectedDomainId)
+    .map(topic => [topic.key, topic]));
   const items = pool.slice(0, 10).map((item, idx) => {
     let earlierStatus = 'unattempted';
     let nowStatus = 'unattempted';
 
-    const hasVerifiedRecall = (sessions || []).some(s =>
-      s.explainWithoutNotes === 'yes' &&
-      ((s.subtaskId && s.subtaskId === item.id) || (s.taskId && s.taskId === item.id) || (s.notes && s.notes.toLowerCase().includes(item.name.toLowerCase())))
-    ) || (taskCompletions || []).some(c =>
-      c.explainWithoutNotes === 'yes' &&
-      ((c.subtaskId && c.subtaskId === item.id) || (c.taskId && c.taskId === item.id))
-    );
-
-    if (hasVerifiedRecall) {
+    const record = history.get(topicKey(item));
+    if (record?.checkedAgain && !record.needsRetry) {
       nowStatus = 'proven';
       earlierStatus = item.completed ? 'practiced' : 'unattempted';
-    } else if (item.completed || item.inProgress) {
+    } else if (item.completed || item.inProgress || record?.lastAnswer) {
       nowStatus = 'practiced';
       earlierStatus = 'unattempted';
     } else {
@@ -449,20 +444,23 @@ export function resolveProofOfGrowth(taskCompletions = [], sessions = [], roadma
   const proofs = [];
 
   // Look for sessions with explainWithoutNotes = 'yes' or reflection notes
-  const explainedSessions = (sessions || []).filter(s => s.explainWithoutNotes === 'yes' || (s.notes && s.notes.trim().length > 10));
+  const explainedSessions = (sessions || []).filter(s => !s.partial &&
+    (selectedDomainId === 'all' || s.subjectId === selectedDomainId) &&
+    (s.explainWithoutNotes === 'yes' || (s.notes && s.notes.trim().length > 10)));
 
   if (explainedSessions.length > 0) {
     const latest = explainedSessions[explainedSessions.length - 1];
     proofs.push({
       id: `proof-${latest.id || 'real'}`,
-      title: latest.explainWithoutNotes === 'yes' ? 'Active Derivation & Recall' : 'Conceptual Reflection',
-      earlierMoment: 'Encountered concept in learning route; reference notes were initially needed.',
+      title: latest.explainWithoutNotes === 'yes' ? 'Self-reported recall' : 'Conceptual Reflection',
+      earlierMoment: 'No earlier comparison recorded for this reflection.',
       nowMoment: latest.explainWithoutNotes === 'yes'
-        ? `Explained and derived ${latest.notes?.split('—')[0]?.slice(0, 35) || 'principles'} from memory without looking at notes.`
-        : `Recorded conceptual reflection on ${latest.notes?.split('—')[0]?.slice(0, 35) || 'principles'}.`,
-      evidenceSnippet: latest.notes || 'Unassisted recall reflection recorded.',
+        ? 'You reported explaining the idea from memory.'
+        : 'You recorded a reflection.',
+      evidenceSnippet: latest.notes || 'Self-reported recall.',
       conceptName: 'Core Concept',
-      durationMinutes: latest.durationMinutes || 25,
+      explainWithoutNotes: latest.explainWithoutNotes || null,
+      durationMinutes: latest.durationMinutes || 0,
       date: latest.startedAt || latest.date,
       recordId: latest.id
     });

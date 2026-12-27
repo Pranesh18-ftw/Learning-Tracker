@@ -12,6 +12,7 @@
  */
 
 import React, { useState, useMemo } from 'react';
+import TopicStart from '../components/TopicStart';
 import { Target } from 'lucide-react';
 import { useRoadmap } from '../context/RoadmapContext';
 import {
@@ -33,7 +34,9 @@ const TrajectoryPage = () => {
     roadmap = [],
     sessions = [],
     selectedSubjectId = null,
-    setSelectedSubjectId
+    setSelectedSubjectId,
+    needsTopicChoice,
+    openTutorial
   } = useRoadmap();
 
   // Active roadmap selection
@@ -73,7 +76,8 @@ const TrajectoryPage = () => {
   };
 
   const isCareerMode = destination.mode === 'career' || !destination.mode;
-  const hasTrajectory = Boolean(destination && (destination.primaryRole || destination.title || (destination.trajectories && destination.trajectories.length > 0)));
+  if (needsTopicChoice && currentRoadmap.length && !selectedSubjectId) return <TopicStart />;
+  const hasTrajectory = currentRoadmap.length || destination.masterRole;
 
   if (!hasTrajectory) {
     return (
@@ -85,13 +89,13 @@ const TrajectoryPage = () => {
           Choose what you're building toward.
         </h2>
         <p className="text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
-          Connect your real-world aspiration (placement, internship, research, or master's) to the capabilities you are developing in Learning Tracker.
+          Set a goal in Settings or add a topic to see how your practice builds toward it.
         </p>
         <button
-          onClick={() => handleUpdateDestination({ primaryRole: 'Embedded Systems Internship', mode: 'career' })}
+          onClick={() => openTutorial(2)}
           className="btn-tactile-coral px-6 py-2.5 text-xs font-sans font-bold tracking-normal"
         >
-          Select Target Trajectory
+          Add a topic
         </button>
       </div>
     );

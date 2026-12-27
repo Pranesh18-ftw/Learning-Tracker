@@ -35,15 +35,6 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { normalizeRoadmapInput } from '../services/roadmapBridge/roadmapNormalizer';
-import {
-  SAMPLE_CANONICAL_V2_DATA,
-  SAMPLE_AI_RESEARCH_ANSWER_MARKDOWN,
-  DEPTH_LEVELS,
-  SCAFFOLDING_LEVELS,
-  DURABILITY_CLASSIFICATIONS,
-  SOURCE_VERIFICATION_STATUSES
-} from '../services/roadmapBridge/canonicalExchangeModel';
-import { buildSubjectTopology } from '../utils/conceptRelationshipResolver';
 import ConceptDeepDiveDrawer from '../components/ConceptDeepDiveDrawer';
 import LearningArcModal from '../components/LearningArcModal';
 import FieldIntelligenceDrawer from '../components/FieldIntelligenceDrawer';
@@ -922,6 +913,7 @@ Relativistic quantum field theory of electrodynamics describing how light and ma
       );
     });
 
+    expect(contextValue.subjects.length).toBeGreaterThan(0);
     // Verify localStorage has persisted roadmap
     const storedRoadmap = safeStorageGet('roadmap', []);
     expect(storedRoadmap.length).toBeGreaterThan(0);

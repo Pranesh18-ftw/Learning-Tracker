@@ -433,7 +433,7 @@ describe('P1.5 — Focus / Pomodoro Lifecycle, Timer, Visibility, and Session-Re
     expect(container.querySelector('[aria-label="Focus Reflection Space"]')).toBeTruthy();
 
     // Verify commit button works and records 25 minutes
-    const submitBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('SELECT RECALL TO SAVE'));
+    const submitBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('CHOOSE A RATING TO SAVE'));
     expect(submitBtn).toBeTruthy();
     expect(submitBtn.disabled).toBe(true);
     act(() => Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Confidently')).click());

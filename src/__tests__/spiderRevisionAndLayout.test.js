@@ -8,7 +8,6 @@ import {
   getDueRevisionTopics,
   isRevisionOverlayPermitted,
   snoozeRevisionReminder,
-  dismissRevisionReminderForSession,
   recordTopicRevisionConfirmed,
   resetRevisionReminderSuppression
 } from '../services/revisionReminderService';

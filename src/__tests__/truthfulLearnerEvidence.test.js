@@ -1,11 +1,6 @@
-import {
-  buildArchiveArtifacts,
-  filterArchiveArtifacts,
-  calculateArchiveSummary
-} from '../utils/archiveEvidenceResolver';
+import { buildArchiveArtifacts } from '../utils/archiveEvidenceResolver';
 
 import {
-  resolveDevelopmentSummary,
   buildDevelopmentTimeline,
   resolveBeforeAndAfter,
   resolveProofOfGrowth,
@@ -210,11 +205,11 @@ describe('Truthful Learner Evidence — P0.2 Anti-Fabrication Invariants', () =>
       expect(result.metrics.practicedCount).toBeGreaterThanOrEqual(1);
     });
 
-    test('completed task WITH verified unassisted recall is classified as DEMONSTRATED', () => {
+    test('a positive self-report still counts as practice', () => {
       const unassistedSessions = [
         {
-          id: 'sess-recall-1',
-          taskId: 'task-mesh',
+          id: 'sess-recall-1', subjectId: 'subj-circuits', phaseId: 'phase-dc',
+          taskId: 'task-mesh', subtaskId: 'st-mesh-1', date: '2025-10-01',
           explainWithoutNotes: 'yes',
           durationMinutes: 30,
           notes: 'Derived mesh matrix independently from memory.'
@@ -226,9 +221,9 @@ describe('Truthful Learner Evidence — P0.2 Anti-Fabrication Invariants', () =>
       const meshCap = allCaps.find(c => c.name.toLowerCase().includes('circuit') || c.name.toLowerCase().includes('analysis'));
 
       expect(meshCap).toBeDefined();
-      expect(meshCap.statusKey).toBe('DEMONSTRATED');
-      expect(meshCap.evidence[0]).toContain('Demonstrated unassisted retrieval');
-      expect(result.metrics.demonstratedCount).toBeGreaterThanOrEqual(1);
+      expect(meshCap.statusKey).toBe('PRACTICED');
+      expect(meshCap.evidence[0]).toContain('Practiced');
+      expect(result.metrics.demonstratedCount).toBe(0);
     });
 
     test('resolveBeforeAndAfter marks completed concept as practiced and incomplete as unattempted', () => {
@@ -244,21 +239,21 @@ describe('Truthful Learner Evidence — P0.2 Anti-Fabrication Invariants', () =>
       expect(thevItem.nowSymbol).toBe('✕');
     });
 
-    test('resolveBeforeAndAfter marks concept WITH unassisted recall session as proven', () => {
+    test('resolveBeforeAndAfter keeps a self-reported concept at practiced', () => {
       const unassistedSessions = [
         {
-          id: 'sess-recall-1',
-          subtaskId: 'st-mesh-1',
+          id: 'sess-recall-1', subjectId: 'subj-circuits', phaseId: 'phase-dc',
+          taskId: 'task-mesh', subtaskId: 'st-mesh-1', date: '2025-10-01',
           explainWithoutNotes: 'yes',
           durationMinutes: 30,
           notes: 'Derived mesh matrix independently from memory.'
         }
       ];
-      const res = resolveBeforeAndAfter(testRoadmap, unassistedSessions, [], 'all');
+      const res = resolveBeforeAndAfter(testRoadmap, [], unassistedSessions, 'all');
       const meshItem = res.items.find(i => i.name === 'KVL Loop Equations');
       expect(meshItem).toBeDefined();
-      expect(meshItem.nowStatus).toBe('proven');
-      expect(meshItem.nowSymbol).toBe('✓');
+      expect(meshItem.nowStatus).toBe('practiced');
+      expect(meshItem.nowSymbol).toBe('△');
     });
   });
 

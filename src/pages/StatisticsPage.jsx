@@ -1,5 +1,6 @@
 import { learningStages, reviewQueue } from '../utils/learningStages';
 import { RecallPanel } from '../components/StudyChoices';
+import MasteryView from '../components/MasteryView';
 /**
  * StatisticsPage.jsx
  *
@@ -45,8 +46,9 @@ import GrowthProofCards from '../components/GrowthProofCards';
 import GrowthSignalsBar from '../components/GrowthSignalsBar';
 import GrowthProjectProgression from '../components/GrowthProjectProgression';
 import GrowthEvidenceModal from '../components/GrowthEvidenceModal';
+import AttentionAnalyticsSection from '../components/AttentionAnalyticsSection';
 
-const StatisticsPage = () => {
+const StatisticsPage = ({ initialView, onViewChange }) => {
   const {
     subjects,
     roadmap,
@@ -64,7 +66,9 @@ const StatisticsPage = () => {
   } = useRoadmap();
 
   // Active view mode: 'growth' (Development Mirror) or 'archive' (Activity Archive)
-  const [viewMode, setViewMode] = useState('growth');
+  const [localView, setLocalView] = useState('growth');
+  const viewMode = initialView || localView;
+  const setViewMode = onViewChange || setLocalView;
 
   // Selected domain filter ('all' or subjectId)
   const [selectedDomainId, setSelectedDomainId] = useState('all');
@@ -91,7 +95,8 @@ const StatisticsPage = () => {
   const streak = calculateStreak();
   const topics = learningStages(effectiveRoadmap, sessions, taskCompletions, settings, selectedDomainId);
   const queue = reviewQueue(topics);
-  const recalled = topics.filter(t => t.lastAnswer === 'yes');
+  const recalled = topics.filter(t => t.lastAnswer === 'yes' && !t.needsRetry);
+  const checked = topics.filter(t => t.lastCheck?.correct && !t.needsRetry);
   const retries = queue.filter(t => t.needsRetry);
   const showStreaks = settings?.showStreaks !== false;
   const dailyGoalStats = getDailyGoalStats();
@@ -147,15 +152,15 @@ const StatisticsPage = () => {
     <div className="space-y-8 pb-16">
       <section className="space-y-4 rounded-3xl bg-white dark:bg-slate-900 p-5 sm:p-7">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="font-bold text-xl">What you remember</h2>
+          <h2 className="font-bold text-xl">Practice and review</h2>
           <label className="flex items-center gap-2 text-sm">
             <input type="checkbox" checked={showStreaks} onChange={e => updateSettings({ showStreaks: e.target.checked })} />
             Show streaks
           </label>
         </div>
-        <p className="text-sm">Based on your most recent recall answers. Checking off a task adds no recall credit.</p>
-        <div className="grid gap-4 sm:grid-cols-3">
-          {[['Recalled without notes', recalled], ['Needs another try', retries], ['Scheduled reviews due', queue.filter(t => t.status.isDue)]].map(([label, items]) => (
+        <p className="text-sm">Your confidence is self-reported. Checked answers come from practice questions. Time and completed tasks are tracked separately.</p>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[['Confident by self-report', recalled], ['Last check correct', checked], ['Needs another try', retries], ['Scheduled reviews due', queue.filter(t => t.status.isDue)]].map(([label, items]) => (
             <div key={label} className="border-l-2 border-teal-600 pl-3">
               <h3 className="text-sm font-semibold">{label} ({items.length})</h3>
               <ul className="mt-2 space-y-1 text-sm break-words">{items.slice(0,3).map(t => <li key={t.key}>{t.name}</li>)}</ul>
@@ -179,7 +184,10 @@ const StatisticsPage = () => {
       {/* ═══════════════════════════════════════════════════════════════
           VIEW 1: GROWTH MIRROR (DEVELOPMENT OVER TIME)
           ═══════════════════════════════════════════════════════════════ */}
-      {viewMode === 'growth' ? (
+      {viewMode === 'mastery' ? (
+        <MasteryView roadmap={effectiveRoadmap} sessions={sessions} completions={taskCompletions}
+          settings={settings} domain={selectedDomainId} startFocusSession={startFocusSession} />
+      ) : viewMode === 'growth' ? (
         <div className="space-y-8 anim-fade-in">
 
           {/* Section 1: Before → After Transformation Scrubber */}
@@ -194,7 +202,7 @@ const StatisticsPage = () => {
                 conceptName: proof.conceptName,
                 displayDate: 'Recorded Session',
                 durationMinutes: proof.durationMinutes,
-                explainWithoutNotes: 'yes',
+                explainWithoutNotes: proof.explainWithoutNotes || null,
                 notes: proof.evidenceSnippet,
                 worldConnection: 'Foundations → Core Principles'
               });
@@ -246,6 +254,9 @@ const StatisticsPage = () => {
             </div>
           )}
 
+          {/* Section 3.6: Attention Analytics & Historical Patterns */}
+          <AttentionAnalyticsSection sessions={sessions} />
+
           {/* Section 4: Practical Project Progression */}
           <GrowthProjectProgression
             projects={projectProgression}
@@ -282,7 +293,8 @@ const StatisticsPage = () => {
             <div className="flex items-center gap-2 text-stone-700 dark:text-stone-300">
               <Archive className="w-4 h-4 text-stone-500" />
               <span>
-                Activity Archive preserves historical time records and numerical task tallies.
+                Study history and task totals · <a className="underline" href="/achievements">Achievements and reflections</a>
+                {' · '}<a className="underline" href="/trajectory">Skill progress</a>
               </span>
             </div>
             <button

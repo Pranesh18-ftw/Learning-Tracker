@@ -196,7 +196,7 @@ const GrowthTimeline = ({ events = [], onSelectEvent }) => {
                             {ev.durationMinutes} min
                           </span>
                           <span className="text-slate-600 dark:text-slate-400 text-[10px]">
-                            {ev.explainWithoutNotes === 'yes' ? 'No notes needed' : 'Practiced'}
+                            {ev.explainWithoutNotes === 'yes' ? 'Reported no notes needed' : 'Practiced'}
                           </span>
                         </div>
 

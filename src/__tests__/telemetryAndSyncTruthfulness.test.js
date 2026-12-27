@@ -27,15 +27,9 @@ import {
   getTelemetryForSession,
   getAllFocusTelemetry,
   getTelemetryStatusForSession,
-  getFocusIntegritySummaryMetrics,
-  formatDuration
+  getFocusIntegritySummaryMetrics
 } from '../services/focusIntegrityService';
-import {
-  TELEMETRY_PROVENANCE,
-  TELEMETRY_STATUS,
-  APP_CATEGORIES,
-  DEFAULT_APP_CLASSIFICATIONS
-} from '../shared/focusIntegrityProtocol';
+import { TELEMETRY_PROVENANCE, TELEMETRY_STATUS, APP_CATEGORIES } from '../shared/focusIntegrityProtocol';
 import {
   executeSyncCycle,
   getSyncMetadata,
@@ -44,18 +38,14 @@ import {
   getOutboxCount,
   clearOutbox
 } from '../services/syncEngine';
-import {
-  isSyncBackendConfigured,
-  dispatchSyncRequest,
-  clearTestSyncTransport
-} from '../services/syncTransport';
+import { isSyncBackendConfigured, clearTestSyncTransport } from '../services/syncTransport';
 import {
   SYNC_STATUS_STATES,
   SYNC_ENTITY_TYPES,
   SYNC_OPERATIONS,
   OUTBOX_MUTATION_STATUS
 } from '../shared/accountSyncProtocol';
-import { getOrCreateAccount, linkAuthProvider } from '../services/accountIdentityService';
+import { linkAuthProvider } from '../services/accountIdentityService';
 import { resolveFocusGrowthSignals } from '../utils/growthEvidenceResolver';
 import { deriveFeatures } from '../adaptive/featureDeriver';
 import { evaluateHypotheses } from '../adaptive/hypothesisEngine';
@@ -127,12 +117,12 @@ describe('P0.3 — Truthfulness Hardening: Telemetry & Cloud Sync Invariants', (
     });
 
     // Verify reflection UI renders without errors
-    expect(container.textContent).toContain('Phone not connected');
-    expect(container.textContent).toContain('Phone telemetry unavailable');
+    expect(container.textContent).toContain('Your own rating');
+    expect(container.textContent).not.toContain('FOCUS INTEGRITY EVIDENCE');
 
     act(() => Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('Confidently')).click());
     // Click Record Evidence & Return
-    const recordBtn = container.querySelector('button.bg-emerald-500');
+    const recordBtn = Array.from(container.querySelectorAll('button')).find(b => b.textContent.includes('SAVE PRACTICE'));
     expect(recordBtn).not.toBeNull();
     act(() => {
       recordBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -165,8 +155,8 @@ describe('P0.3 — Truthfulness Hardening: Telemetry & Cloud Sync Invariants', (
     });
 
     const text = container.textContent;
-    expect(text).toContain('Phone not connected');
-    expect(text).toContain('Phone telemetry unavailable');
+    expect(text).toContain('Your own rating');
+    expect(text).not.toContain('FOCUS INTEGRITY EVIDENCE');
     expect(text).not.toContain('0 interruptions');
     expect(text).not.toContain('Zero phone interruptions');
     expect(text).not.toContain('Focus integrity verified');

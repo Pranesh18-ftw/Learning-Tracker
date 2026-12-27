@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { PracticeCheck, practicePrompt } from './StudyChoices';
+import { gradeCheck } from '../utils/practiceChecks';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Pause,
   Play,
@@ -14,7 +16,7 @@ import {
   Plus
 } from 'lucide-react';
 import { ConceptSchematicGlyph } from './ConceptObject';
-import { resolveWhyItMatters } from '../utils/conceptRelationshipResolver';
+import { isPhonePairingLocked } from '../shared/phoneBeta';
 import {
   isCompanionPaired,
   isCompanionReachable,
@@ -27,8 +29,10 @@ import {
   getLastSessionRelayStatus,
   subscribeToSessionRelay
 } from '../services/focusIntegrityService';
-import { APP_CATEGORIES, TELEMETRY_STATUS } from '../shared/focusIntegrityProtocol';
+import { APP_CATEGORIES, TELEMETRY_STATUS, buildAttentionTimeline } from '../shared/focusIntegrityProtocol';
+import { fetchSessionTimeline } from '../services/phoneConnectionClient';
 import TemporalInstrumentTimer from './TemporalInstrumentTimer';
+import AttentionTimeline from './AttentionTimeline';
 
 /**
  * FocusSpace
@@ -49,6 +53,8 @@ import TemporalInstrumentTimer from './TemporalInstrumentTimer';
  */
 const FocusSpace = ({
   session,
+  onCheck,
+  practiceStyle,
   onBeginRunning,
   onPause,
   onResume,
@@ -87,7 +93,9 @@ const FocusSpace = ({
 
   // Focus Integrity Companion Integration (Prompts #4, #25, #35)
   const sessionId = session.sessionId || session.id;
-  const companionPaired = typeof isCompanionPaired === 'function' ? isCompanionPaired() : isCompanionConnected();
+  const companionPaired = !isPhonePairingLocked() && (
+    typeof isCompanionPaired === 'function' ? isCompanionPaired() : isCompanionConnected()
+  );
   const companionReachable = typeof isCompanionReachable === 'function' ? isCompanionReachable() : false;
   const [sessionRelayStatus, setSessionRelayStatus] = useState(() => (
     typeof getLastSessionRelayStatus === 'function' ? getLastSessionRelayStatus() : null
@@ -230,15 +238,60 @@ const FocusSpace = ({
     completedOnceRef.current = false;
   }
 
+  // ── LIVE ATTENTION TIMELINE POLLING ──
+  const [liveTimeline, setLiveTimeline] = useState(null);
+  const livePollRef = useRef(null);
+
+  useEffect(() => {
+    if (!companionPaired || !sessionId || (status !== 'running' && status !== 'paused')) {
+      if (livePollRef.current) {
+        clearInterval(livePollRef.current);
+        livePollRef.current = null;
+      }
+      return;
+    }
+
+    let isSubscribed = true;
+
+    const pollLiveTimeline = async () => {
+      try {
+        const res = await fetchSessionTimeline(sessionId);
+        if (isSubscribed && res?.success && res.timeline) {
+          setLiveTimeline(res.timeline);
+        }
+      } catch (_) {
+        // Non-blocking
+      }
+    };
+
+    // Initial check after 4s
+    const initialTimer = setTimeout(pollLiveTimeline, 4000);
+    // Recurring check every 25s
+    livePollRef.current = setInterval(pollLiveTimeline, 25000);
+
+    return () => {
+      isSubscribed = false;
+      clearTimeout(initialTimer);
+      if (livePollRef.current) {
+        clearInterval(livePollRef.current);
+        livePollRef.current = null;
+      }
+    };
+  }, [sessionId, status, companionPaired]);
+
   // Concept & pedagogical context
-  const conceptName = task?.taskName || task?.name || 'STEM Milestone';
+  const conceptName = task?.taskName || task?.name || 'Practice';
   const subtaskTitle = task?.subtaskName || (task?.subtaskId ? task.name : null);
-  const phaseName = task?.phaseName || 'Core Region';
-  const subjectName = task?.subjectName || 'Engineering Domain';
-  const glyph = task?.glyph || 'capacitor';
+  const phaseName = task?.phaseName || 'Practice';
+  const subjectName = task?.subjectName || 'Your topic';
+  const glyph = task?.glyph;
 
   // The Question / Objective that defines the work
-  const mainQuestion = subtaskTitle || task?.whyItMatters || resolveWhyItMatters(conceptName, task?.name, phaseName);
+  const reason = typeof task?.whyItMatters === 'string' ? task.whyItMatters : task?.whyItMatters?.reason;
+  const mainQuestion = subtaskTitle || reason || practicePrompt(task || { name: conceptName }, practiceStyle);
+  const result = gradeCheck(task, session.check);
+  const reviewOpen = canExplainWithoutNotes === 'partly' || canExplainWithoutNotes === 'no' ||
+    (result ? !result.correct : task?.checkRetry || (task?.needsRetry && elapsedMs < 60000));
 
   // Time format: MM:SS
   const formatTimeStr = (totalSecs) => {
@@ -324,6 +377,34 @@ const FocusSpace = ({
     };
   }, [status, tickWallClock]);
 
+  // Screen Wake Lock API: Keep mobile/tablet screen awake during active running session
+  useEffect(() => {
+    let wakeLockSentinel = null;
+    let isMounted = true;
+
+    if (status === 'running' && typeof navigator !== 'undefined' && 'wakeLock' in navigator) {
+      navigator.wakeLock.request('screen')
+        .then((sentinel) => {
+          if (isMounted) {
+            wakeLockSentinel = sentinel;
+          } else {
+            sentinel.release().catch(() => {});
+          }
+        })
+        .catch(() => {
+          // Graceful ignore if wakeLock denied or unsupported
+        });
+    }
+
+    return () => {
+      isMounted = false;
+      if (wakeLockSentinel) {
+        wakeLockSentinel.release().catch(() => {});
+        wakeLockSentinel = null;
+      }
+    };
+  }, [status]);
+
   // Keep currentTimeLeft synced when status is paused or ready
   useEffect(() => {
     if (status !== 'running') {
@@ -342,24 +423,52 @@ const FocusSpace = ({
   const minutesSpent = secondsSpent / 60;
   const canRecord = Boolean(canExplainWithoutNotes && secondsSpent > 0 && !isSubmitting);
 
+  const currentElapsedSeconds = Math.max(0, Math.round(totalElapsedMs / 1000));
+  const sessionStartTimeMs = session?.initialStartTime
+    ? new Date(session.initialStartTime).getTime()
+    : (session?.startedAt ? new Date(session.startedAt).getTime() : Date.now() - (currentElapsedSeconds * 1000));
+  const sessionCurrentTimeMs = session?.finishedAt || Date.now();
+
+  const renderedLiveIntervals = useMemo(() => {
+    if (liveTimeline?.intervals?.length > 0) {
+      return liveTimeline.intervals;
+    }
+
+    return buildAttentionTimeline({
+      sessionStart: sessionStartTimeMs,
+      sessionEnd: sessionCurrentTimeMs,
+      pauses: [...(session?.pauses || []), ...(session?.pausedAt != null ? [{ startTime: session.pausedAt, endTime: sessionCurrentTimeMs }] : [])],
+      observedIntervals: [],
+      isCompanionPaired: Boolean(companionPaired),
+      hasUsageAccess: false,
+      isHistoricalWithoutTimeline: false
+    }).intervals;
+  }, [liveTimeline, sessionStartTimeMs, sessionCurrentTimeMs, session?.pauses, session?.pausedAt, companionPaired]);
+
   const handleCommit = useCallback(() => {
     if (!canRecord) return;
     setIsSubmitting(true);
+    const enrichedTelemetry = companionTelemetry && {
+      ...companionTelemetry,
+      timeline: companionTelemetry.timeline?.length ? companionTelemetry.timeline : liveTimeline?.intervals
+    };
+
     onCommitEvidence && onCommitEvidence({
       notes: reflectionWhatLearned.trim() || sessionNotes.trim() || '',
       difficulty: reflectionDifficulty,
       activityFinished: activityFinished && !task?.reviewOnly && secondsSpent >= 60,
       resumePoint: resumePoint.trim(),
       explainWithoutNotes: canExplainWithoutNotes,
-      durationMinutes: minutesSpent
+      durationMinutes: minutesSpent,
+      companionTelemetry: enrichedTelemetry
     });
-  }, [activityFinished, resumePoint, task, secondsSpent, canRecord, onCommitEvidence, reflectionWhatLearned, sessionNotes, reflectionDifficulty, canExplainWithoutNotes, minutesSpent]);
+  }, [activityFinished, resumePoint, task, secondsSpent, canRecord, onCommitEvidence, reflectionWhatLearned, sessionNotes, reflectionDifficulty, canExplainWithoutNotes, minutesSpent, companionTelemetry, liveTimeline]);
 
   // ── KEYBOARD SHORTCUTS ──
   useEffect(() => {
     const handleKeyDown = (e) => {
       // Ignore if user is currently typing in an input or textarea
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) {
+      if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(e.target.tagName)) {
         return;
       }
 
@@ -411,7 +520,7 @@ const FocusSpace = ({
   if (status === 'ready') {
     return (
       <div
-        className="fixed inset-0 z-50 bg-[#0B0D12] text-white flex flex-col justify-between p-6 sm:p-12 anim-fade-in"
+        className="fixed inset-0 z-50 bg-[#0B0D12] text-white flex flex-col justify-between gap-4 overflow-y-auto p-5 sm:p-10"
         role="region"
         aria-label="Focus Readiness Space"
       >
@@ -419,7 +528,7 @@ const FocusSpace = ({
         <div className="flex items-center justify-between text-xs font-mono font-bold text-slate-400">
           <div className="flex items-center gap-2">
             <span className="text-emerald-400">●</span>
-            <span>INTENTIONAL FOCUS TRANSITION</span>
+            <span>Ready to practice</span>
           </div>
           <button
             onClick={onAbandon}
@@ -435,7 +544,7 @@ const FocusSpace = ({
             <span className="text-xs font-mono font-black uppercase tracking-widest text-emerald-400">
               {subjectName} · {phaseName}
             </span>
-            <h1 className="font-display font-black text-3xl sm:text-4xl tracking-tight text-white">
+            <h1 className="font-display font-black text-3xl sm:text-4xl tracking-tight text-white break-words">
               {conceptName}
             </h1>
           </div>
@@ -443,15 +552,14 @@ const FocusSpace = ({
           {task?.reviewOnly && <p className="text-teal-300">Review only. Explain this in your own words before checking your notes.</p>}
           {task?.resumePoint && <p className="text-sm text-slate-200 break-words">Pick up here: {task.resumePoint}</p>}
           {task?.smallStep && <p className="text-sm text-teal-200">Try just one example. Stop after five minutes and note what still feels unclear.</p>}
-          {/* Schematic Symbol */}
-          <div className="w-20 h-20 mx-auto rounded-3xl bg-slate-900/90 border border-white/20 flex items-center justify-center text-white shadow-xl">
+          {glyph && <div className="w-20 h-20 mx-auto rounded-3xl bg-slate-900/90 border border-white/20 flex items-center justify-center text-white shadow-xl">
             <ConceptSchematicGlyph glyph={glyph} className="w-10 h-10" isCurrent={true} />
-          </div>
+          </div>}
 
           {/* Work Definition */}
           <div className="space-y-2">
             <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 block font-bold">
-              Target Challenge:
+              Your task
             </span>
             <p className="text-base sm:text-lg font-medium text-slate-200 leading-relaxed">
               "{mainQuestion}"
@@ -464,8 +572,8 @@ const FocusSpace = ({
           </div>
 
           {/* Focus Integrity Status (Prompt #25 & #35) */}
-          <div className="flex items-center justify-center gap-2 text-xs font-mono">
-            {companionPaired ? (
+          {companionPaired && (
+            <div className="flex items-center justify-center gap-2 text-xs font-mono">
               <div
                 className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800/80 border border-slate-700 text-slate-300"
                 title={sessionRelayStatus?.diagnostic || undefined}
@@ -477,13 +585,8 @@ const FocusSpace = ({
                   <span className="text-[10px] text-emerald-400 font-sans font-medium">(Active)</span>
                 )}
               </div>
-            ) : (
-              <div className="flex items-center gap-1.5 text-slate-500 text-[11px]">
-                <Smartphone className="w-3.5 h-3.5 text-slate-600" />
-                <span>Focus Integrity unavailable</span>
-              </div>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Start CTA */}
           <div className="pt-4 flex flex-col items-center gap-3">
@@ -502,7 +605,7 @@ const FocusSpace = ({
 
         {/* Bottom Status */}
         <div className="text-center text-xs font-mono text-slate-500">
-          Stimulation reduced · Close secondary tabs for highest attention integrity
+          Close extra tabs if they’re distracting.
         </div>
       </div>
     );
@@ -514,14 +617,14 @@ const FocusSpace = ({
   if (status === 'break' || status === 'break-paused') {
     return (
       <div
-        className="fixed inset-0 z-50 bg-[#07090E] text-stone-100 flex flex-col justify-between p-4 sm:p-8 select-none transition-colors duration-300"
+        className="fixed inset-0 z-50 bg-[#07090E] text-stone-100 flex flex-col justify-between overflow-y-auto gap-4 p-4 sm:p-8 select-none transition-colors duration-300"
         role="region"
         aria-label="Pomodoro Restorative Break"
       >
         {/* TOP ATTENTION BAR */}
         <header className="flex items-center justify-between text-xs font-mono font-bold text-slate-400 z-20">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+            <span className="w-2 h-2 rounded-full bg-cyan-400" />
             <span className="text-cyan-300">Restorative Break</span>
             <span className="text-slate-600">/</span>
             <span className="text-slate-400">Cycle {pomodoroCycle} Complete</span>
@@ -546,18 +649,18 @@ const FocusSpace = ({
         {/* CENTER RESTORATIVE STAGE */}
         <main className="max-w-xl mx-auto w-full text-center space-y-6 my-auto px-4 z-10">
           <div className="w-20 h-20 mx-auto rounded-3xl bg-cyan-950/60 border border-cyan-500/30 flex items-center justify-center text-cyan-300 shadow-2xl shadow-cyan-500/10">
-            <Coffee className="w-10 h-10 animate-pulse" />
+            <Coffee className="w-10 h-10" />
           </div>
 
           <div className="space-y-2">
             <span className="text-xs font-mono font-bold uppercase tracking-widest text-cyan-400 block">
               Cycle {pomodoroCycle} Completed · Rest & Consolidate
             </span>
-            <h1 className="font-display font-black text-2xl sm:text-3xl text-white tracking-tight">
+            <h1 className="font-display font-black text-2xl sm:text-3xl text-white tracking-tight break-words">
               Step away from the screen
             </h1>
             <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto leading-relaxed">
-              Diffused thinking consolidates neural pathways while you rest. Stretch, hydrate, look into the distance, and let your subconscious work on <span className="text-slate-200 font-medium font-mono">"{conceptName}"</span>.
+              Take a stretch or get some water. Your task will be here when you come back.
             </p>
           </div>
 
@@ -685,7 +788,7 @@ const FocusSpace = ({
         aria-modal="true"
         aria-label="Focus Reflection Space"
       >
-        <div className="w-full max-w-lg obsidian-liquid-card p-6 sm:p-8 space-y-6 shadow-2xl relative overflow-hidden">
+        <div className="w-full max-w-lg obsidian-liquid-card p-5 sm:p-8 space-y-5 shadow-2xl relative my-auto shrink-0">
           <div className="glass-sheen-line" aria-hidden="true" />
           <div className="glass-noise-material absolute inset-0 pointer-events-none rounded-[inherit]" aria-hidden="true" />
 
@@ -698,13 +801,14 @@ const FocusSpace = ({
               {conceptName}
             </h2>
             <p className="text-xs text-slate-400 max-w-sm mx-auto">
-              {subjectName ? `${subjectName} · ` : ''}{phaseName || 'Core Region'}
+              {subjectName ? `${subjectName} · ` : ''}{phaseName || 'Practice'}
             </p>
           </div>
 
           {/* 2. WHAT YOU LEARNED (Primary Reflection Input) */}
           <div className="space-y-4">
 
+            <PracticeCheck topic={task} saved={session.check} onCheck={onCheck} style={practiceStyle} />
             {/* Realization Text */}
             <div className="space-y-1.5">
               <label htmlFor="focus-reflection-what-learned" className="block text-xs font-mono font-bold text-slate-300 uppercase tracking-wider">
@@ -733,15 +837,17 @@ const FocusSpace = ({
                 className="block mt-2 w-full rounded-xl border border-slate-700 bg-slate-950 p-3 text-white" />
             </label>
             <p className="text-sm text-slate-300">
-              {task?.reviewOnly ? 'Review saves recall without changing completion.' :
-                activityFinished && secondsSpent >= 60 ? 'This activity will be marked complete.' : 'Your practice will be saved and the activity will stay open.'}
-              {['partly', 'no'].includes(canExplainWithoutNotes) && ' You can try this topic again on your dashboard.'}
+              {task?.reviewOnly ? 'Review keeps your activity status unchanged.' :
+                activityFinished && secondsSpent >= 60 ? 'The activity will be marked finished.' : 'Your activity will stay open.'}
+              {reviewOpen && ' Review stays open in Today and Plan.'}
+              {task?.reviewOnly && task.practiceQuestions?.length > 0 && !session.check && !reviewOpen &&
+                ' Answer the question to complete a scheduled check.'}
             </p>
 
             {/* Can you explain without notes? */}
             <div className="space-y-1.5">
               <span className="block text-xs font-mono font-bold text-slate-300 uppercase tracking-wider">
-                Can you explain it without notes?
+                Your own rating · Can you explain it without notes?
               </span>
               <div className="grid grid-cols-3 gap-2">
                 {[
@@ -752,6 +858,7 @@ const FocusSpace = ({
                   <button
                     key={opt.id}
                     type="button"
+                    aria-pressed={canExplainWithoutNotes === opt.id}
                     onClick={() => setCanExplainWithoutNotes(opt.id)}
                     className={`py-2 px-3 rounded-xl text-xs font-bold border transition-all ${
                       canExplainWithoutNotes === opt.id
@@ -777,8 +884,8 @@ const FocusSpace = ({
                 className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-bold text-slate-200 focus:outline-none focus:border-emerald-500"
               >
                 <option value="easy">Easy</option>
-                <option value="medium">Moderate Effort (Active retrieval)</option>
-                <option value="hard">High Resistance (Breakthrough)</option>
+                <option value="medium">Moderate</option>
+                <option value="hard">Hard</option>
               </select>
             </div>
 
@@ -844,6 +951,18 @@ const FocusSpace = ({
                         {formatDuration(companionTelemetry.interruptionSeconds || 0)}
                       </div>
                     </div>
+                  </div>
+
+                  {/* Detailed Attention Timeline in Reflection */}
+                  <div className="pt-2">
+                    <AttentionTimeline
+                      intervals={companionTelemetry.timeline?.length ? companionTelemetry.timeline : renderedLiveIntervals}
+                      sessionStart={sessionStartTimeMs}
+                      sessionEnd={sessionCurrentTimeMs}
+                      intendedDurationSeconds={targetMinutes * 60}
+                      isLive={false}
+                      showSummaryStrip={false}
+                    />
                   </div>
 
                   {/* Categorized Interruption Breakdown */}
@@ -965,7 +1084,7 @@ const FocusSpace = ({
               /* pending / waiting for upload / no observations recorded yet */
               <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 flex items-center justify-between text-xs font-mono text-slate-400">
                 <div className="flex items-center gap-2">
-                  <Smartphone className={`w-3.5 h-3.5 ${isSyncing ? 'text-emerald-400 animate-pulse' : 'text-slate-400'}`} />
+                  <Smartphone className={`w-3.5 h-3.5 ${isSyncing ? 'text-emerald-400' : 'text-slate-400'}`} />
                   <span>Companion phone paired</span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -994,15 +1113,7 @@ const FocusSpace = ({
                 </div>
               </div>
             )
-          ) : (
-            <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 flex items-center justify-between text-xs font-mono text-slate-400">
-              <div className="flex items-center gap-2">
-                <Smartphone className="w-3.5 h-3.5 text-slate-500" />
-                <span>Phone not connected (Phone not paired)</span>
-              </div>
-              <span className="text-[10px] text-slate-500 font-mono">Phone telemetry unavailable</span>
-            </div>
-          )}
+          ) : null}
 
           {/* Actions */}
           <div className="pt-4 border-t border-slate-800 flex items-center justify-between gap-3">
@@ -1010,7 +1121,7 @@ const FocusSpace = ({
               onClick={onAbandon}
               className="text-xs font-mono font-bold text-slate-500 hover:text-slate-300 transition-colors"
             >
-              Discard Session
+              {session.check ? 'Keep answer only' : 'Discard Session'}
             </button>
 
             <button
@@ -1020,7 +1131,7 @@ const FocusSpace = ({
               className="px-6 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-50 text-white font-display font-black text-xs sm:text-sm shadow-lg shadow-emerald-500/20 transition-all flex items-center gap-2"
             >
               <CheckCircle2 className="w-4 h-4" />
-              <span>{isSubmitting ? 'RECORDING EVIDENCE...' : !secondsSpent ? 'NO STUDY TIME RECORDED' : !canExplainWithoutNotes ? 'SELECT RECALL TO SAVE' : secondsSpent < 60 ? 'SAVE PARTIAL SESSION' : task?.reviewOnly ? 'SAVE REVIEW' : activityFinished ? 'SAVE AND FINISH ACTIVITY' : 'SAVE PRACTICE'}</span>
+              <span>{isSubmitting ? 'RECORDING EVIDENCE...' : !secondsSpent ? 'NO STUDY TIME RECORDED' : !canExplainWithoutNotes ? 'CHOOSE A RATING TO SAVE' : secondsSpent < 60 ? 'SAVE PARTIAL SESSION' : task?.reviewOnly ? 'SAVE REVIEW' : activityFinished ? 'SAVE AND FINISH ACTIVITY' : 'SAVE PRACTICE'}</span>
             </button>
           </div>
 
@@ -1036,7 +1147,7 @@ const FocusSpace = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#0B0D12] text-stone-100 flex flex-col justify-between p-4 sm:p-8 select-none transition-colors duration-300"
+      className="fixed inset-0 z-50 bg-[#0B0D12] text-stone-100 flex flex-col justify-between gap-4 overflow-y-auto p-4 sm:p-8 select-none transition-colors duration-300"
       role="region"
       aria-label="Active Focus Space"
     >
@@ -1044,7 +1155,7 @@ const FocusSpace = ({
       {/* ── TOP ATTENTION SHIELD BAR ── */}
       <header className="flex items-center justify-between text-xs font-mono font-bold text-slate-400 z-20">
         <div className="flex items-center gap-2">
-          <span className={`w-2 h-2 rounded-full ${isPaused ? 'bg-amber-400' : 'bg-coral-500 animate-pulse'}`} />
+          <span className={`w-2 h-2 rounded-full ${isPaused ? 'bg-amber-400' : 'bg-coral-500'}`} />
           <span className="text-slate-300">{subjectName}</span>
           <span className="text-slate-600">/</span>
           <span className="text-slate-400">{phaseName}</span>
@@ -1089,25 +1200,24 @@ const FocusSpace = ({
           <span className="text-xs font-mono font-black uppercase tracking-widest text-coral-500">
             Current Concept
           </span>
-          <h2 className="font-display font-black text-2xl sm:text-3xl text-white tracking-tight">
+          <h2 className="font-display font-black text-2xl sm:text-3xl text-white tracking-tight break-words">
             {conceptName}
           </h2>
         </div>
 
-        {/* Schematic Micro-Object */}
-        <div className="p-3 w-16 h-16 mx-auto rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-center text-slate-300">
+        {glyph && <div className="p-3 w-16 h-16 mx-auto rounded-2xl bg-slate-900/90 border border-slate-800 flex items-center justify-center text-slate-300">
           <ConceptSchematicGlyph
             glyph={glyph}
             className="w-8 h-8"
             isCurrent={!isPaused}
             isCompleted={false}
           />
-        </div>
+        </div>}
 
         {/* ── THE QUESTION (Front & Center) ── */}
         <div className="py-2 space-y-2">
           <span className="text-[10px] font-mono uppercase tracking-widest font-extrabold text-slate-400 block">
-            Objective Challenge
+            Your task
           </span>
           <h1 className="font-display font-medium text-lg sm:text-2xl text-slate-100 max-w-xl mx-auto leading-relaxed">
             "{mainQuestion}"
@@ -1116,6 +1226,7 @@ const FocusSpace = ({
 
         {/* ── 2.5D CINEMATIC TEMPORAL INSTRUMENT TIMER ── */}
         <div className="space-y-2 pt-2">
+          <span role="timer" className="sr-only">{formatTimeStr(currentTimeLeft)} remaining</span>
           <TemporalInstrumentTimer
             timeLeftSeconds={currentTimeLeft}
             targetMinutes={targetMinutes}
@@ -1123,12 +1234,25 @@ const FocusSpace = ({
             status={status}
           />
           <div className="sr-only" role="status" aria-live="polite">
-            {timerAnnouncement} · {formatTimeStr(currentTimeLeft)} remaining
+            {timerAnnouncement}
           </div>
         </div>
 
+        {/* ── LIVE ATTENTION TIMELINE ── */}
+        {companionPaired && <div className="w-full max-w-xl mx-auto pt-2 pb-1">
+          <AttentionTimeline
+            intervals={renderedLiveIntervals}
+            sessionStart={sessionStartTimeMs}
+            sessionEnd={sessionCurrentTimeMs}
+            intendedDurationSeconds={targetMinutes * 60}
+            isLive={true}
+            elapsedSeconds={currentElapsedSeconds}
+            showSummaryStrip={true}
+          />
+        </div>}
+
         {/* ── PAUSE / RESUME / FINISH CONTROLS ── */}
-        <div className="pt-4 flex items-center justify-center gap-3">
+        <div className="pt-4 flex flex-wrap items-center justify-center gap-3">
           {isPaused ? (
             <button
               onClick={onResume}
@@ -1152,7 +1276,7 @@ const FocusSpace = ({
             className="px-5 py-3 rounded-2xl bg-slate-900 hover:bg-slate-800 text-emerald-400 font-display font-bold text-sm border border-emerald-500/40 flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <CheckCircle2 className="w-4 h-4" />
-            <span>FINISH TAKE</span>
+            <span>Finish and reflect</span>
           </button>
         </div>
 
@@ -1245,9 +1369,7 @@ const FocusSpace = ({
                 <span className={`w-1.5 h-1.5 rounded-full ${companionReachable ? 'bg-emerald-400' : 'bg-slate-500'}`} />
                 <span>{companionReachable ? '● Paired (Active)' : '● Paired'}</span>
               </span>
-            ) : (
-              <span className="text-slate-500 font-medium">Focus Integrity unavailable</span>
-            )}
+            ) : null}
           </div>
         </div>
 
@@ -1271,11 +1393,11 @@ const FocusSpace = ({
         {activeTool === 'reference' && (
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2 text-xs anim-slide-up">
             <div className="flex items-center justify-between font-mono font-bold text-slate-400">
-              <span>Theoretical Mental Model: {conceptName}</span>
+              <span>Practice tip · {conceptName}</span>
               <button onClick={() => setActiveTool(null)} className="hover:text-white">✕</button>
             </div>
             <p className="text-slate-300 leading-relaxed font-sans">
-              {resolveWhyItMatters(conceptName, task?.name, phaseName)}
+              {reason || 'Close your notes. Explain the idea in your own words, then check what you missed.'}
             </p>
           </div>
         )}

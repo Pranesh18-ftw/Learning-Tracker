@@ -34,6 +34,7 @@ export const MOTION_EASINGS = {
  * @returns {boolean}
  */
 export const isReducedMotion = () => {
+  if (typeof document !== 'undefined' && document.documentElement.hasAttribute('data-reduce-motion')) return true;
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return false;
   }

@@ -19,6 +19,7 @@
  */
 
 import { loadIdentity, saveIdentity } from './identityRealityResolver';
+import { learningStages } from './learningStages';
 import { calculateTopicRevisionStatus } from '../services/revisionReminderService';
 
 export const TRAJECTORY_MODES = [
@@ -31,7 +32,7 @@ export const TRAJECTORY_MODES = [
 ];
 
 export const CAPABILITY_STATUSES = {
-  DEMONSTRATED: { label: 'Demonstrated', glyph: '✓', color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800' },
+  DEMONSTRATED: { label: 'Spaced checks correct', glyph: '✓', color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800' },
   APPLIED: { label: 'Applied in Project', glyph: '▲', color: 'text-electric-600 bg-electric-50 dark:bg-electric-950/40 border-electric-300 dark:border-electric-800' },
   PRACTICED: { label: 'Practiced', glyph: '◉', color: 'text-violet-600 bg-violet-50 dark:bg-violet-950/40 border-violet-300 dark:border-violet-800' },
   EXPOSED: { label: 'Developing', glyph: '◐', color: 'text-amber-600 bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800' },
@@ -242,50 +243,8 @@ export const ROLE_CAPABILITY_CLUSTERS = {
 };
 
 export const DEFAULT_TRAJECTORIES = [
-  {
-    id: 'unified',
-    type: 'UNIFIED',
-    label: 'All Tracks',
-    role: 'Multi-Discipline Engineering Polymath',
-    statement: 'Synthesize demonstrable capability across all active learning tracks.',
-    timeline: 'Continuous Growth',
-    industry: 'Multidisciplinary Systems & Applied Sciences',
-    organization: 'Self-Directed Master Polymath',
-    mode: 'mastery'
-  },
-  {
-    id: 'primary',
-    type: 'PRIMARY',
-    label: 'Primary Target',
-    role: 'Embedded Systems Internship',
-    statement: 'I want to build real embedded systems and be ready for internship interviews.',
-    timeline: 'June 2027',
-    industry: 'Consumer Hardware & Robotics',
-    organization: 'Tier-1 Core Engineering',
-    mode: 'career'
-  },
-  {
-    id: 'secondary',
-    type: 'SECONDARY',
-    label: 'Secondary Target',
-    role: 'Master\'s Degree Preparation',
-    statement: 'Deepen theoretical mathematics, signal processing, and VLSI microarchitecture.',
-    timeline: 'Autumn 2028',
-    industry: 'Applied Research',
-    organization: 'Graduate Research Lab',
-    mode: 'academic'
-  },
-  {
-    id: 'project',
-    type: 'PROJECT',
-    label: 'Physical Build',
-    role: 'Custom Motor Controller PCB',
-    statement: 'Design and fabricate an authentic dual-motor H-bridge driver with current sensing.',
-    timeline: 'Next Month',
-    industry: 'Robotics Actuation',
-    organization: 'Personal Hardware Lab',
-    mode: 'project'
-  }
+  { id: 'unified', type: 'UNIFIED', label: 'All topics', role: 'All topics', mode: 'mastery' },
+  { id: 'primary', type: 'PRIMARY', label: 'Primary goal', role: '', mode: 'mastery' }
 ];
 
 /**
@@ -297,28 +256,22 @@ export function resolveTrajectoryDestination(subjects = [], selectedSubjectId = 
   const identity = loadIdentity();
   const dest = identity?.destination || {};
 
-  // Master overarching primary goal (protected from being overwritten by individual domain imports)
-  // Master overarching primary goal (protected from being overwritten by individual domain imports)
-  let masterRole = dest.masterPrimaryGoal ||
-    (dest.primaryGoal && !['magician', 'creative human'].includes(dest.primaryGoal.toLowerCase()) ? dest.primaryGoal : null) ||
-    'Embedded Systems Internship';
-  const masterStatement = dest.masterStatement ||
-    (dest.statement && dest.statement.includes('real embedded') ? dest.statement : null) ||
-    'I want to build real embedded systems and be ready for internship interviews.';
-  const masterTimeline = dest.masterTimeline || dest.targetTimeline || 'June 2027';
-  const masterOrg = dest.masterOrganization || dest.organization || 'Tier-1 Core Engineering';
-  const masterIndustry = dest.masterIndustry || dest.industry || 'Consumer Hardware & Robotics';
-  const masterMode = dest.masterMode || dest.mode || 'career';
+  let masterRole = dest.masterPrimaryGoal || dest.primaryGoal || '';
+  const masterStatement = dest.masterStatement || dest.statement || '';
+  const masterTimeline = dest.masterTimeline || dest.targetTimeline || '';
+  const masterOrg = dest.masterOrganization || dest.organization || '';
+  const masterIndustry = dest.masterIndustry || dest.industry || '';
+  const masterMode = dest.masterMode || dest.mode || 'mastery';
 
   // Active Subject based on selectedSubjectId
   const activeSubject = selectedSubjectId
     ? (subjects || []).find(s => s.id === selectedSubjectId)
-    : (subjects && subjects.length > 0 ? subjects[0] : null);
+    : null;
 
   const activeSubjectGoal = activeSubject?.learnerContext?.targetDestination ||
     activeSubject?.learnerContext?.destination ||
     activeSubject?.learnerContext?.primaryLearningGoal ||
-    (activeSubject?.name ? `${activeSubject.name} Focus` : 'Active Domain Track');
+    activeSubject?.name || '';
 
   const activeSubjectStatement = activeSubject?.learnerContext?.statement ||
     (activeSubject?.name ? `Focused progression on ${activeSubject.name}.` : 'Active domain focus.');
@@ -328,20 +281,9 @@ export function resolveTrajectoryDestination(subjects = [], selectedSubjectId = 
 
   // 1. ALL TRACKS (UNIFIED SCOPE - COVERS ALL)
   const allDomainNames = (subjects || []).map(s => s.name).filter(Boolean);
-  const unifiedRole = allDomainNames.length > 1
-    ? `Multi-Discipline Polymath (${allDomainNames.slice(0, 2).join(' + ')}${allDomainNames.length > 2 ? ' +' + (allDomainNames.length - 2) : ''})`
-    : (allDomainNames[0] ? `Unified Synthesis (${allDomainNames[0]})` : 'Multi-Discipline Engineering Polymath');
-
   trajectoriesList.push({
-    id: 'unified',
-    type: 'UNIFIED',
-    label: 'All Tracks (Covers All)',
-    role: unifiedRole,
-    statement: `Synthesize demonstrable capabilities across all ${(subjects || []).length || 1} active learning domains.`,
-    timeline: 'Comprehensive Portfolio',
-    industry: 'Multidisciplinary Systems & Applied Sciences',
-    organization: 'Self-Directed Master Polymath',
-    mode: 'mastery',
+    ...DEFAULT_TRAJECTORIES[0],
+    statement: allDomainNames.join(' · '),
     subjectId: null
   });
 
@@ -377,16 +319,16 @@ export function resolveTrajectoryDestination(subjects = [], selectedSubjectId = 
       timeline: activeSubject.learnerContext?.targetHorizon || 'Active Focus',
       industry: activeSubject.fieldIntelligence?.epistemicTier || activeSubject.name || 'Current Domain',
       organization: activeSubject.name,
-      mode: 'career',
+      mode: masterMode,
       subjectId: activeSubject.id
     });
   }
 
   // 4. Any other loaded domain subjects as individual track scopes
-  if (subjects && subjects.length > 1) {
+  if (subjects?.length) {
     subjects.forEach(s => {
       if (activeSubject && s.id === activeSubject.id) return; // already represented as CURRENT
-      const sGoal = s.learnerContext?.targetDestination || s.learnerContext?.destination || `${s.name} Specialist`;
+      const sGoal = s.learnerContext?.targetDestination || s.learnerContext?.destination || s.name;
       trajectoriesList.push({
         id: `track-${s.id}`,
         type: 'TRACK',
@@ -396,7 +338,7 @@ export function resolveTrajectoryDestination(subjects = [], selectedSubjectId = 
         timeline: s.learnerContext?.targetHorizon || 'Domain Track',
         industry: s.name,
         organization: s.name,
-        mode: 'career',
+        mode: masterMode,
         subjectId: s.id
       });
     });
@@ -419,20 +361,6 @@ export function resolveTrajectoryDestination(subjects = [], selectedSubjectId = 
         });
       }
     });
-  } else {
-    // Default fallback secondary and project if no saved list exists
-    if (!trajectoriesList.some(item => item.id === 'secondary')) {
-      trajectoriesList.push({
-        ...DEFAULT_TRAJECTORIES[2],
-        type: designatedPrimaryId === 'secondary' ? 'PRIMARY' : 'SECONDARY'
-      });
-    }
-    if (!trajectoriesList.some(item => item.id === 'project')) {
-      trajectoriesList.push({
-        ...DEFAULT_TRAJECTORIES[3],
-        type: designatedPrimaryId === 'project' ? 'PRIMARY' : 'SECONDARY'
-      });
-    }
   }
 
   // Also include any custom interests saved in dest.customInterests not yet in list
@@ -497,7 +425,7 @@ export function resolveTrajectoryDestination(subjects = [], selectedSubjectId = 
     } else {
       activeTrajectoryId = 'current';
     }
-  } else if (selectedSubjectId === null && subjects && subjects.length > 1) {
+  } else if (selectedSubjectId === null && subjects?.length) {
     if (dest.activeTrajectoryId && trajectoriesList.some(t => t.id === dest.activeTrajectoryId)) {
       activeTrajectoryId = dest.activeTrajectoryId;
     } else {
@@ -758,9 +686,9 @@ export function resolveCapabilityMap(roadmap = [], sessions = [], destination = 
                 `Map core operational invariants across both fields`,
                 `Construct unassisted cross-domain derivation`
               ],
-              customStatus: hasCrossDomainEvidence ? 'DEMONSTRATED' : (subjectsWithProgress.length === 1 ? 'PRACTICED' : 'EXPOSED'),
+              customStatus: subjectsWithProgress.length ? 'PRACTICED' : 'EXPOSED',
               customEvidence: hasCrossDomainEvidence
-                ? `Demonstrated multi-disciplinary progress across ${progressNames}.`
+                ? `Activities marked complete in ${progressNames}.`
                 : (subjectsWithProgress.length === 1 ? `Practiced foundational milestones in ${progressNames}; auxiliary domain underway.` : `Cross-domain curriculum active across ${crossDomainName}.`)
             },
             {
@@ -775,9 +703,9 @@ export function resolveCapabilityMap(roadmap = [], sessions = [], destination = 
                 `Apply problem-solving heuristics from ${subjectNames[0]} to an authentic problem in ${subjectNames[1]}`,
                 `Document multi-disciplinary tradeoffs in Archive`
               ],
-              customStatus: hasCrossDomainEvidence ? 'DEMONSTRATED' : (subjectsWithProgress.length === 1 ? 'PRACTICED' : 'EXPOSED'),
+              customStatus: subjectsWithProgress.length ? 'PRACTICED' : 'EXPOSED',
               customEvidence: hasCrossDomainEvidence
-                ? `Applied dual-domain methods with authentic completion records in ${progressNames}.`
+                ? `Activities marked complete in ${progressNames}.`
                 : `Methodology synthesis active across ${crossDomainName}.`
             },
             {
@@ -802,9 +730,6 @@ export function resolveCapabilityMap(roadmap = [], sessions = [], destination = 
       }
     }
 
-    if (clusters.length === 0) {
-      clusters = [...ROLE_CAPABILITY_CLUSTERS['embedded systems']];
-    }
   } else {
     // CURRENT / PRIMARY / TRACK SCOPE
     let targetSubject = null;
@@ -837,12 +762,8 @@ export function resolveCapabilityMap(roadmap = [], sessions = [], destination = 
       }
     }
 
-    if (!clusters || clusters.length === 0) {
-      if (isExplicitSoftwareRole) {
-        clusters = ROLE_CAPABILITY_CLUSTERS['software & systems'];
-      } else {
-        clusters = ROLE_CAPABILITY_CLUSTERS['embedded systems'];
-      }
+    if (!clusters.length && /embedded|firmware|electronics/.test(roleKey)) {
+      clusters = ROLE_CAPABILITY_CLUSTERS['embedded systems'];
     }
   }
 
@@ -881,6 +802,8 @@ export function resolveCapabilityMap(roadmap = [], sessions = [], destination = 
     return isProj && (t.completed || hasSubtasksCompleted);
   });
 
+  const checkedTopics = learningStages(allSubjects, sessions, [], {}, selectedSubjectId)
+    .filter(topic => topic.checkedAgain && !topic.needsRetry);
   let demonstratedCount = 0;
   let developingCount = 0;
   let totalCount = 0;
@@ -959,25 +882,19 @@ export function resolveCapabilityMap(roadmap = [], sessions = [], destination = 
                  (cap.id === 'cap-integration' && isTaskInClusterDomain(p));
         });
 
-      // Check for verified unassisted session
-      const matchingVerifiedSession = (sessions || []).find(s => {
-        if (s.explainWithoutNotes !== 'yes') return false;
-        const sMatchesTask = matchingTasks.some(t => t.id === s.taskId) || matchingSubtasks.some(st => st.id === s.subtaskId);
-        const sText = `${s.notes || ''} ${s.subtaskName || ''} ${s.taskName || ''}`;
-        return sMatchesTask || (isTaskInClusterDomain({ subjectName: s.subjectName, subjectId: s.subjectId }) && matchesConcept(sText, cap.conceptMatch));
-      });
-
-      if (matchingCompletedProj) {
+      // Only link a checked result to its exact roadmap item.
+      const checked = checkedTopics.find(topic => topic.subtaskId
+        ? matchingSubtasks.some(st => st.subjectId === topic.subjectId && st.phaseId === topic.phaseId &&
+            st.parentTaskId === topic.taskId && st.id === topic.subtaskId)
+        : matchingTasks.some(t => t.subjectId === topic.subjectId && t.phaseId === topic.phaseId && t.id === topic.taskId));
+      if (checked) {
         statusKey = 'DEMONSTRATED';
         demonstratedCount++;
-        evidenceList.push(`Demonstrated in practical project build: ${matchingCompletedProj.name}`);
-        if (completedSubtaskMatches.length > 0) {
-          evidenceList.push(`Completed ${completedSubtaskMatches.length} related problem-solving subtask(s)`);
-        }
-      } else if (matchingVerifiedSession) {
-        statusKey = 'DEMONSTRATED';
-        demonstratedCount++;
-        evidenceList.push(`Demonstrated unassisted retrieval without reference notes: ${matchingVerifiedSession.notes?.slice(0, 45) || matchingVerifiedSession.subtaskName || 'Unassisted recall'}`);
+        evidenceList.push(`Different examples answered correctly at least 24 hours apart for ${checked.name}.`);
+      } else if (matchingCompletedProj) {
+        statusKey = 'PRACTICED';
+        developingCount++;
+        evidenceList.push(`Project activity marked complete for ${matchingCompletedProj.name}.`);
       } else if (completedMatches.length > 0 || completedSubtaskMatches.length > 0) {
         statusKey = 'PRACTICED';
         developingCount++;
@@ -1359,11 +1276,11 @@ export function resolveCapabilityMap(roadmap = [], sessions = [], destination = 
       route: '/',
       buttonLabel: `Launch ${target.name} in Now`
     };
-  } else {
+  } else if (inScopeSubjects.length) {
     const activeDomain = inScopeSubjects[0]?.name || (dest.primaryRole || 'Active Domain');
     nextAction = {
       capabilityId: 'cap-review',
-      capabilityName: `${activeDomain} Mastery Verification`,
+      capabilityName: `${activeDomain} review`,
       conceptMatch: ['review', 'mastery', 'practice'],
       whyItMatters: `All foundational tasks in ${activeDomain} are completed. Verify durable unassisted recall.`,
       taskDescription: `${activeDomain} Comprehensive Review`,
@@ -1401,9 +1318,7 @@ export function updateTrajectoryDestination(updates = {}) {
   const role = updates.primaryRole || updates.role || updates.primaryGoal || dest.primaryGoal;
 
   // Master primary goal: preserve from overwrite when user or imported tracks are modifying current/unified
-  let masterPrimaryGoal = dest.masterPrimaryGoal ||
-    (dest.primaryGoal && !['magician', 'creative human'].includes(dest.primaryGoal.toLowerCase()) ? dest.primaryGoal : null) ||
-    'Embedded Systems Internship';
+  let masterPrimaryGoal = dest.masterPrimaryGoal || dest.primaryGoal || '';
 
   // 1. ACTION: ADD_TRAJECTORY
   if (updates.action === 'ADD_TRAJECTORY' || updates.newTrajectory) {
@@ -1618,8 +1533,8 @@ export function resolvePlacementExpectations(roadmap = [], targetRole = null) {
     let foundationsStatusKey = 'NOT_EXPLORED';
     let foundationsEvidence = 'Not yet demonstrated. Complete foundational derivations in World/Now.';
     if (completedFoundations.length >= 2 || allTasks.some(t => t.completed && ['circuit', 'ohm', 'diode', 'capacitor'].some(k => t.name.toLowerCase().includes(k)))) {
-      foundationsStatusKey = 'DEMONSTRATED';
-      foundationsEvidence = `Derived node equations & circuit principles across ${completedFoundations.length || 1} completed milestone(s).`;
+      foundationsStatusKey = 'PRACTICED';
+      foundationsEvidence = `Recorded practice across ${completedFoundations.length || 1} completed milestone(s).`;
     } else if (completedFoundations.length === 1 || foundationMatches.some(st => st.inProgress)) {
       foundationsStatusKey = 'PRACTICED';
       foundationsEvidence = `Practicing foundational circuit theory; ${completedFoundations.length} subtask completed.`;
@@ -1634,8 +1549,8 @@ export function resolvePlacementExpectations(roadmap = [], targetRole = null) {
     let practicalStatusKey = 'NOT_EXPLORED';
     let practicalEvidence = 'No hands-on implementation evidence recorded yet.';
     if (completedPractical.length >= 2 || allTasks.some(t => t.completed && ['gpio', 'hardware', 'register', 'driver'].some(k => t.name.toLowerCase().includes(k)))) {
-      practicalStatusKey = 'DEMONSTRATED';
-      practicalEvidence = `Demonstrated hands-on hardware/register manipulation across ${completedPractical.length || 1} milestone(s).`;
+      practicalStatusKey = 'PRACTICED';
+      practicalEvidence = `Recorded activity across ${completedPractical.length || 1} milestone(s).`;
     } else if (completedPractical.length >= 1) {
       practicalStatusKey = 'PRACTICED';
       practicalEvidence = `Direct bitwise register or bench wiring practiced in active roadmap (${completedPractical.length} milestone).`;
@@ -1650,7 +1565,7 @@ export function resolvePlacementExpectations(roadmap = [], targetRole = null) {
     let debugStatusKey = 'NOT_EXPLORED';
     let debugEvidence = 'No instrumentation or root-cause measurement sessions recorded yet.';
     if (completedDebug.length >= 2) {
-      debugStatusKey = 'DEMONSTRATED';
+      debugStatusKey = 'PRACTICED';
       debugEvidence = `Signal probing and debugging practiced across ${completedDebug.length} exercises.`;
     } else if (completedDebug.length === 1) {
       debugStatusKey = 'PRACTICED';
@@ -1667,7 +1582,7 @@ export function resolvePlacementExpectations(roadmap = [], targetRole = null) {
     let projectStatusKey = 'NOT_EXPLORED';
     let projectEvidence = 'No completed hardware or software project in Archive yet.';
     if (completedProjects.length > 0) {
-      projectStatusKey = 'DEMONSTRATED';
+      projectStatusKey = 'PRACTICED';
       projectEvidence = `Completed project: ${completedProjects[0].name}`;
     } else if (inProgressProjects.length > 0) {
       projectStatusKey = 'APPLIED';
@@ -1679,7 +1594,7 @@ export function resolvePlacementExpectations(roadmap = [], targetRole = null) {
     let commStatusKey = 'NOT_EXPLORED';
     let commEvidence = 'No reflection notes or documentation recorded yet.';
     if (notesCount >= 2) {
-      commStatusKey = 'DEMONSTRATED';
+      commStatusKey = 'PRACTICED';
       commEvidence = `Documented ${notesCount} technical reflection notes and design tradeoffs.`;
     } else if (notesCount === 1) {
       commStatusKey = 'PRACTICED';
@@ -1749,7 +1664,7 @@ export function resolvePlacementExpectations(roadmap = [], targetRole = null) {
   let foundationsStatusKey = 'NOT_EXPLORED';
   let foundationsEvidence = 'Not yet demonstrated. Complete foundational derivations in World/Now.';
   if (foundationEvidenceCount >= 1) {
-    foundationsStatusKey = 'DEMONSTRATED';
+    foundationsStatusKey = 'PRACTICED';
     foundationsEvidence = isMultiDomain
       ? `Logged practice across ${foundationEvidenceCount} completed milestone(s) across active disciplines.`
       : `Logged practice across ${foundationEvidenceCount} completed milestone(s) in ${domainSummary}.`;
@@ -1771,10 +1686,10 @@ export function resolvePlacementExpectations(roadmap = [], targetRole = null) {
   let practicalStatusKey = 'NOT_EXPLORED';
   let practicalEvidence = 'No hands-on implementation evidence recorded yet.';
   if (practicalEvidenceCount >= 1) {
-    practicalStatusKey = 'DEMONSTRATED';
+    practicalStatusKey = 'PRACTICED';
     practicalEvidence = isMultiDomain
-      ? `Demonstrated hands-on execution across ${practicalEvidenceCount} milestone(s) spanning ${domainSummary}.`
-      : `Demonstrated hands-on execution across ${practicalEvidenceCount} milestone(s) in ${domainSummary}.`;
+      ? `Recorded activity across ${practicalEvidenceCount} milestone(s) spanning ${domainSummary}.`
+      : `Recorded activity across ${practicalEvidenceCount} milestone(s) in ${domainSummary}.`;
   }
 
   // 3. Problem Solving, Debugging & Diagnostic Mastery
@@ -1790,7 +1705,7 @@ export function resolvePlacementExpectations(roadmap = [], targetRole = null) {
   let debugStatusKey = 'NOT_EXPLORED';
   let debugEvidence = 'No instrumentation or root-cause measurement sessions recorded yet.';
   if (debugEvidenceCount >= 1) {
-    debugStatusKey = 'DEMONSTRATED';
+    debugStatusKey = 'PRACTICED';
     debugEvidence = `Systematic debugging and diagnostic refinement practiced across ${debugEvidenceCount} exercise(s).`;
   }
 
@@ -1806,7 +1721,7 @@ export function resolvePlacementExpectations(roadmap = [], targetRole = null) {
   let projectStatusKey = 'NOT_EXPLORED';
   let projectEvidence = 'No completed hardware or software project in Archive yet.';
   if (completedProjects.length > 0) {
-    projectStatusKey = 'DEMONSTRATED';
+    projectStatusKey = 'PRACTICED';
     projectEvidence = `Completed project: ${completedProjects[0].name}`;
   } else if (inProgressProjects.length > 0) {
     projectStatusKey = 'APPLIED';
@@ -1818,7 +1733,7 @@ export function resolvePlacementExpectations(roadmap = [], targetRole = null) {
   let commStatusKey = 'NOT_EXPLORED';
   let commEvidence = 'No reflection notes or documentation recorded yet.';
   if (notesCount >= 2) {
-    commStatusKey = 'DEMONSTRATED';
+    commStatusKey = 'PRACTICED';
     commEvidence = `Documented ${notesCount} technical reflection notes and design tradeoffs.`;
   } else if (notesCount === 1) {
     commStatusKey = 'PRACTICED';

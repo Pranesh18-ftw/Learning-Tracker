@@ -16,7 +16,8 @@
  * - Strictly zero AI, predictive models, or fabricated data
  */
 
-import { getLocalDateKey, addDaysToDateKey } from '../utils/dateUtils';
+import { gradeCheck, isQuickAttempt, practiceQuestion } from '../utils/practiceChecks';
+import { getLocalDateKey, addDaysToDateKey, activityTime } from '../utils/dateUtils';
 import { safeStorageGet, safeStorageSet } from '../utils/storage';
 
 export const DEFAULT_REVISION_INTERVAL_DAYS = 10;
@@ -67,17 +68,32 @@ export function getTopicRevisionConfig(settings, topicId) {
   return { intervalDays, manualNextDate };
 }
 
+function activityDay(record, today) {
+  const time = activityTime(record);
+  if (!Number.isFinite(time)) return null;
+  const day = getLocalDateKey(time);
+  return day <= today ? day : null;
+}
+
+function practiceDay(session, topic, today) {
+  if (isQuickAttempt(topic, session)) return activityDay(session, today);
+  const seconds = Number(session.durationSeconds ?? (session.durationMinutes ?? session.duration) * 60);
+  if (!Number.isFinite(seconds) || seconds <= 0) return null;
+  if ((session.partial || seconds < 60) && !gradeCheck(topic, session.check)) return null;
+  return activityDay(session, today);
+}
+
 /**
  * Finds the latest recorded activity date key for a given topic/task from completions, sessions, and revision history.
  */
-export function findLastActivityDateKey({ subjectId, phaseId, topicId, taskId, subtaskId, taskCompletions = [], sessions = [], revisionHistory = {} }) {
+export function findLastActivityDateKey({ subjectId, phaseId, topicId, taskId, subtaskId, taskCompletions = [], sessions = [], revisionHistory = {}, topic, currentDateKey = getLocalDateKey() }) {
   const dates = [];
 
   // 1. Explicit revision history record
   if (topicId && revisionHistory[topicId]?.lastRevisedDate) {
     dates.push(revisionHistory[topicId].lastRevisedDate);
   }
-  if (taskId && revisionHistory[taskId]?.lastRevisedDate) {
+  if (!subtaskId && taskId && revisionHistory[taskId]?.lastRevisedDate) {
     dates.push(revisionHistory[taskId].lastRevisedDate);
   }
 
@@ -86,33 +102,32 @@ export function findLastActivityDateKey({ subjectId, phaseId, topicId, taskId, s
   for (const c of completionList) {
     if (!c || (subjectId && c.subjectId && c.subjectId !== subjectId) ||
         (phaseId && c.phaseId && c.phaseId !== phaseId) ||
-        (subtaskId && c.subtaskId && c.subtaskId !== subtaskId)) continue;
+        (taskId && c.taskId && c.taskId !== taskId) ||
+        (c.subtaskId || null) !== (subtaskId || null)) continue;
     const matchesTopic = (topicId && (c.id === topicId || c.subtaskId === topicId || c.taskId === topicId)) ||
       (taskId && (c.taskId === taskId || c.id === taskId)) ||
       (subtaskId && (c.subtaskId === subtaskId || c.id === subtaskId));
 
     if (matchesTopic) {
-      if (c.date && /^\d{4}-\d{2}-\d{2}$/.test(c.date)) {
-        dates.push(c.date);
-      } else if (c.timestamp) {
-        dates.push(getLocalDateKey(new Date(c.timestamp)));
-      }
+      const day = activityDay(c, currentDateKey);
+      if (day) dates.push(day);
     }
   }
 
   // 3. Focus sessions
   const sessionList = Array.isArray(sessions) ? sessions : [];
   for (const s of sessionList) {
-    if (!s || s.partial || (subjectId && s.subjectId && s.subjectId !== subjectId) ||
+    if (!s || (subjectId && s.subjectId && s.subjectId !== subjectId) ||
         (phaseId && s.phaseId && s.phaseId !== phaseId) ||
-        (subtaskId && s.subtaskId !== subtaskId)) continue;
+        (taskId && s.taskId && s.taskId !== taskId) ||
+        (s.subtaskId || null) !== (subtaskId || null)) continue;
     const matchesSession = (topicId && (s.subtaskId === topicId || s.taskId === topicId || s.taskName === topicId)) ||
       (taskId && (s.taskId === taskId || s.id === taskId)) ||
       (subtaskId && (s.subtaskId === subtaskId));
 
-    const when = s.date || s.startedAt || s.timestamp;
-    if (matchesSession && when) {
-      dates.push(getLocalDateKey(when));
+    if (matchesSession) {
+      const day = practiceDay(s, topic, currentDateKey);
+      if (day) dates.push(day);
     }
   }
 
@@ -139,16 +154,23 @@ export function calculateTopicRevisionStatus({
 
   const topicId = topic.subtaskId || topic.taskId || topic.id;
   const taskId = topic.taskId || topic.id;
-  const subtaskId = topic.subtaskId || (topic.taskId && topic.id !== topic.taskId ? topic.id : null);
+  const subtaskId = topic.subtaskId || (topic.id && topic.taskId && topic.id !== topic.taskId ? topic.id : null);
   const revisionHistory = settings?.revisionHistory || {};
 
+  const matching = sessions.filter(s => s && (!topic.subjectId || !s.subjectId || s.subjectId === topic.subjectId) &&
+    (!topic.phaseId || !s.phaseId || s.phaseId === topic.phaseId) && (s.taskId || s.id) === taskId &&
+    (s.subtaskId || null) === subtaskId && practiceDay(s, topic, currentDateKey));
+  // Opening a scheduled quiz and skipping it should leave the original due date intact.
+  const hasQuestions = Boolean(practiceQuestion(topic));
+  const checked = hasQuestions ? matching.filter(s => gradeCheck(topic, s.check)) : [];
+  const evidence = checked.length ? checked : matching.filter(s => !hasQuestions || s.type !== 'review');
   const lastActivityDateKey = findLastActivityDateKey({
     subjectId: topic.subjectId, phaseId: topic.phaseId, topicId,
     taskId,
     subtaskId,
-    taskCompletions,
-    sessions,
-    revisionHistory
+    taskCompletions: checked.length ? [] : taskCompletions,
+    sessions: evidence,
+    revisionHistory, topic, currentDateKey
   });
 
   // If the learner has never studied or completed this topic, it is NOT eligible or due
@@ -162,11 +184,14 @@ export function calculateTopicRevisionStatus({
 
   const globalInterval = getGlobalRevisionInterval(settings);
   const { intervalDays: overrideInterval, manualNextDate } = getTopicRevisionConfig(settings, topicId);
-  const effectiveInterval = overrideInterval || globalInterval;
+  const firstDay = evidence.some(s => s.firstFollowUp === true) &&
+    evidence.every(s => activityDay(s, currentDateKey) === lastActivityDateKey);
+  const effectiveInterval = overrideInterval || (firstDay && settings?.nextDayPractice !== false ? 1 : globalInterval);
 
   let nextDueDate;
-  if (manualNextDate && !sessions.some(s => s.type === 'review' && !s.partial && s.subjectId === topic.subjectId &&
-      s.phaseId === topic.phaseId && s.taskId === taskId && (s.subtaskId || null) === subtaskId && s.date >= manualNextDate)) {
+  if (manualNextDate && !evidence.some(s => (s.type === 'review' || s.type === 'quick') && s.subjectId === topic.subjectId &&
+      s.phaseId === topic.phaseId && s.taskId === taskId && (s.subtaskId || null) === subtaskId &&
+      practiceDay(s, topic, currentDateKey) >= manualNextDate)) {
     nextDueDate = manualNextDate;
   } else {
     nextDueDate = addDaysToDateKey(lastActivityDateKey, effectiveInterval);

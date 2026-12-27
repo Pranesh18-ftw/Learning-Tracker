@@ -144,7 +144,7 @@ const ArchiveMemoryMomentModal = ({
         {artifact.capabilities && artifact.capabilities.length > 0 && (
           <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-2">
             <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-slate-400 block">
-              Demonstrated Capabilities
+              Activities marked complete
             </span>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-mono text-slate-700 dark:text-slate-300">
               {artifact.capabilities.map((cap, idx) => (

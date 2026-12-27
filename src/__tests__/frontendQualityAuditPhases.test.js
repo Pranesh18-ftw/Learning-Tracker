@@ -258,7 +258,7 @@ describe('Frontend Quality Audit — JARVIS Verification Suites', () => {
       expect(fs.existsSync(indexPath)).toBe(true);
 
       const content = fs.readFileSync(indexPath, 'utf8');
-      expect(content).toContain('<link rel="icon" type="image/svg+xml" href="/favicon.svg"');
+      expect(content).toContain('<link rel="icon" type="image/svg+xml" href="%PUBLIC_URL%/favicon.svg"');
       expect(content).toContain('<meta name="theme-color" content="#0B0F19"');
       expect(content).toContain('<meta name="description"');
     });

@@ -65,7 +65,7 @@ export const SpatialTravelerDrone = ({ className = '' }) => (
       d="M11 13.5 Q16 11.5 21 13.5 Q16 15.5 11 13.5 Z"
       fill="#D97706"
     />
-    <circle cx="16" cy="13.5" r="1.3" fill="#FEF3C7" className="animate-pulse" />
+    <circle cx="16" cy="13.5" r="1.3" fill="#FEF3C7" />
   </svg>
 );
 
@@ -271,7 +271,7 @@ const VisualGuidedPath = ({
                   f.completed
                     ? 'bg-emerald-500 hover:bg-emerald-600 shadow-xs'
                     : (f.isCurrent || f.id === activeFrameId)
-                      ? 'bg-copper-500 animate-pulse'
+                      ? 'bg-copper-500'
                       : 'bg-stone-200 dark:bg-stone-700 hover:bg-stone-300 dark:hover:bg-stone-600'
                 }`}
                 title={`${f.name} (${f.completed ? 'Completed' : 'Upcoming'})`}
@@ -388,11 +388,6 @@ const VisualGuidedPath = ({
                     {isCompleted ? '✓' : idx + 1}
                   </div>
 
-                  {/* Pulsating Beacon Ring for Active Destination */}
-                  {isCurrent && !reducedMotion && (
-                    <span className="absolute -inset-1 rounded-full border border-amber-500 dark:border-white/60 animate-ping opacity-40 pointer-events-none" />
-                  )}
-
                   {/* Node Label */}
                   <span className={`mt-2 font-sans text-xs font-semibold max-w-[130px] text-center line-clamp-2 leading-tight ${
                     isCurrent
@@ -420,7 +415,7 @@ const VisualGuidedPath = ({
             aria-hidden="true"
           >
             <div className="px-2.5 py-0.5 rounded-full bg-white text-slate-950 font-mono text-xs font-bold shadow-[0_0_15px_rgba(255,255,255,0.6)] flex items-center gap-1">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
               <span>YOU ARE HERE</span>
             </div>
           </div>

@@ -1,3 +1,4 @@
+import { navItems, TAB_TO_PATH } from '../utils/navigation';
 /**
  * GlobalCommandPalette.jsx
  *
@@ -15,14 +16,14 @@
 
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, X, Zap, Map, Compass, Award, Target, ArrowRight } from 'lucide-react';
+import { Search, X, Zap, Map, Compass, Award, Target, ArrowRight, TrendingUp } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useRoadmap } from '../context/RoadmapContext';
-import { ROLE_CAPABILITY_CLUSTERS } from '../utils/trajectoryResolver';
+import { generateDynamicSubjectClusters } from '../utils/trajectoryResolver';
 
 const GlobalCommandPalette = ({ isOpen, onClose }) => {
   const navigate = useNavigate();
-  const { subjects, selectLearningContext } = useRoadmap();
+  const { subjects, selectLearningContext, setSelectedSubjectId } = useRoadmap();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef(null);
@@ -39,6 +40,7 @@ const GlobalCommandPalette = ({ isOpen, onClose }) => {
   // Global Ctrl+K / Cmd+K shortcut
   useEffect(() => {
     const handleKeyDown = (e) => {
+      if (!isOpen && document.querySelector('[aria-modal="true"]')) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         if (isOpen) onClose();
@@ -112,7 +114,7 @@ const GlobalCommandPalette = ({ isOpen, onClose }) => {
     });
 
     // 2. Trajectory Capabilities
-    const clusters = ROLE_CAPABILITY_CLUSTERS['embedded systems'] || [];
+    const clusters = (subjects || []).flatMap(generateDynamicSubjectClusters);
     clusters.forEach(cl => {
       cl.capabilities.forEach(cap => {
         items.push({
@@ -124,6 +126,7 @@ const GlobalCommandPalette = ({ isOpen, onClose }) => {
           icon: <Target className="w-4 h-4 text-electric-500" />,
           payload: {
             id: cap.id,
+            subjectId: cl.subjectId,
             name: cap.name
           }
         });
@@ -152,11 +155,31 @@ const GlobalCommandPalette = ({ isOpen, onClose }) => {
       title: 'Plan & Import Study Roadmap',
       subtitle: 'Universal AI Bridge · Structured curriculum & milestone roadmap architect',
       type: 'ACTION',
-      route: '/roadmap',
+      route: '/roadmap?import=1',
       icon: <Compass className="w-4 h-4 text-electric-600 dark:text-electric-400" />,
       payload: { action: 'open-roadmap-bridge' }
     });
 
+    // 5. Growth & Attention Analytics Destination
+    items.push({
+      id: 'nav-growth',
+      title: 'Growth & Attention Analytics',
+      subtitle: 'Development mirror, retrospective proof, and focus attention patterns',
+      type: 'ROUTE',
+      route: '/statistics',
+      icon: <TrendingUp className="w-4 h-4 text-emerald-500" />
+    });
+
+    for (const { id, label, description } of navItems) {
+      items.push({ id: 'section-' + id, title: label, subtitle: description, type: 'PAGE',
+        route: TAB_TO_PATH[id], icon: <Compass className="w-4 h-4" /> });
+    }
+    items.push(
+      { id: 'mastery', title: 'Recall & checks', subtitle: 'Recall checks and revision due', type: 'PAGE',
+        route: '/statistics?view=mastery', icon: <Target className="w-4 h-4" /> },
+      { id: 'history', title: 'Study history', subtitle: 'Activity Archive and time records', type: 'PAGE',
+        route: '/statistics?view=archive', icon: <Award className="w-4 h-4" /> }
+    );
     return items;
   }, [subjects]);
 
@@ -173,6 +196,7 @@ const GlobalCommandPalette = ({ isOpen, onClose }) => {
         item.subtitle.toLowerCase().includes(q) ||
         item.type.toLowerCase().includes(q)
       )
+      .sort((a, b) => Number(b.title.toLowerCase() === q) - Number(a.title.toLowerCase() === q))
       .slice(0, 8);
   }, [searchIndex, query]);
 
@@ -193,9 +217,8 @@ const GlobalCommandPalette = ({ isOpen, onClose }) => {
   };
 
   const handleSelectItem = (item) => {
-    if (item.payload && selectLearningContext) {
-      selectLearningContext(item.payload);
-    }
+    if (item.payload?.taskId) selectLearningContext?.(item.payload);
+    else if (item.payload?.subjectId) setSelectedSubjectId?.(item.payload.subjectId);
     onClose();
     navigate(item.route);
   };

@@ -50,6 +50,10 @@ export default function SymbioteSignInEffect({
 
   // Safe prefers-reduced-motion detection
   useEffect(() => {
+    if (document.documentElement.hasAttribute('data-reduce-motion')) {
+      animRef.current.reducedMotion = true;
+      return;
+    }
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return;
     }

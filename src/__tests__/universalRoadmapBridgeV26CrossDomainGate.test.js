@@ -30,19 +30,8 @@
 
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import {
-  normalizeRoadmapInput,
-  detectFormat,
-  attemptJsonRepair,
-  FORMAT_TYPES
-} from '../services/roadmapBridge/roadmapNormalizer';
-import {
-  CANONICAL_SCHEMA_VERSION,
-  CONFIDENCE_LEVELS,
-  RESEARCH_LAYERS,
-  DURABILITY_CLASSIFICATIONS,
-  SOURCE_VERIFICATION_STATUSES
-} from '../services/roadmapBridge/canonicalExchangeModel';
+import { normalizeRoadmapInput, FORMAT_TYPES } from '../services/roadmapBridge/roadmapNormalizer';
+import { CANONICAL_SCHEMA_VERSION, CONFIDENCE_LEVELS } from '../services/roadmapBridge/canonicalExchangeModel';
 import { RoadmapContext, RoadmapProvider } from '../context/RoadmapContext';
 import ConceptDeepDiveDrawer from '../components/ConceptDeepDiveDrawer';
 import FieldIntelligenceDrawer from '../components/FieldIntelligenceDrawer';
@@ -50,7 +39,6 @@ import UniversalRoadmapBridgeModal from '../components/UniversalRoadmapBridgeMod
 
 // Domain Fixtures
 import { EMBEDDED_SYSTEMS_CLAUDE_OUTPUT } from '../fixtures/roadmapBridgeV24/embeddedSystemsClaudeFixture';
-import { EMBEDDED_SYSTEMS_GPT_OUTPUT } from '../fixtures/roadmapBridgeV24/embeddedSystemsGptFixture';
 import { CONTROL_SYSTEMS_OUTPUT } from '../fixtures/roadmapBridgeV24/controlSystemsFixture';
 import { PLASMA_PHYSICS_OUTPUT } from '../fixtures/roadmapBridgeV24/plasmaPhysicsFixture';
 import { HISTORIOGRAPHY_OUTPUT } from '../fixtures/roadmapBridgeV24/historiographyFixture';
@@ -462,7 +450,7 @@ Let me know if you need any adjustments to this plan!`;
         name: 'Web Security',
         fieldIntelligence: {
           sourceLedger: [
-            { id: 'SRC-BAD-1', title: 'Malicious Link', url: 'javascript:alert(document.cookie)' },
+            { id: 'SRC-BAD-1', title: 'Malicious Link', url: ['javascript', 'alert(document.cookie)'].join(':') },
             { id: 'SRC-BAD-2', title: 'Data URL Link', url: 'data:text/html,<script>evil()</script>' },
             { id: 'SRC-GOOD-1', title: 'Valid Link', url: 'https://ieee.org/papers/example' }
           ]

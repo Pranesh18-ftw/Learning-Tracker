@@ -12,6 +12,7 @@
  * 6. Non-Destructive: Network errors never discard outbox items.
  */
 
+import { profileKey } from '../utils/profileStorage';
 import { safeStorageGet, safeStorageSet } from '../utils/storage';
 import { getOrCreateAccount, getOrCreateDeviceId } from './accountIdentityService';
 import {
@@ -168,11 +169,20 @@ export function migrateExistingLocalUser() {
           phaseId: sess.phaseId,
           taskId: sess.taskId,
           subtaskId: sess.subtaskId,
-          durationMinutes: sess.durationMinutes || sess.duration || 25,
+          durationMinutes: sess.durationMinutes ?? sess.duration ?? (sess.durationSeconds || 0) / 60,
+          durationSeconds: sess.durationSeconds,
+          startedAt: sess.startedAt,
+          endedAt: sess.endedAt,
+          date: sess.date,
+          partial: sess.partial, firstFollowUp: sess.firstFollowUp,
+          check: sess.check,
+          explainWithoutNotes: sess.explainWithoutNotes,
+          activityFinished: sess.activityFinished,
+          resumePoint: sess.resumePoint,
           notes: sess.notes || '',
           difficulty: sess.difficulty || 'medium',
           type: sess.type || 'focus-session',
-          completedAt: sess.date || new Date().toISOString()
+          completedAt: sess.endedAt || sess.date || sess.startedAt
         }
       });
       count++;
@@ -189,13 +199,15 @@ export function migrateExistingLocalUser() {
         eventId: comp.id || `comp_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         payload: {
           completionId: comp.id,
+          explainWithoutNotes: comp.explainWithoutNotes,
           subjectId: comp.subjectId,
           phaseId: comp.phaseId,
           taskId: comp.taskId,
           subtaskId: comp.subtaskId,
           durationMinutes: comp.durationMinutes || 0,
           notes: comp.notes || '',
-          completedAt: comp.completedAt || new Date().toISOString()
+          date: comp.date,
+          completedAt: comp.completedAt || comp.timestamp || comp.date
         }
       });
       count++;
@@ -223,6 +235,16 @@ export function migrateExistingLocalUser() {
 /**
  * Reconciles remote immutable events into local state
  */
+function publishRecords(key, records) {
+  if (!safeStorageSet(key, records).ok) throw new Error('Could not save synchronized learning records');
+  // The browser fires storage events only in other tabs. Refresh this tab too.
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('lt:records-synced', {
+      detail: { key: profileKey(key), newValue: JSON.stringify(records) }
+    }));
+  }
+}
+
 export function reconcileRemoteEvents(events = []) {
   if (!Array.isArray(events) || events.length === 0) return;
 
@@ -238,25 +260,34 @@ export function reconcileRemoteEvents(events = []) {
   const localRoadmap = safeStorageGet('roadmap', []);
   let roadmapUpdated = false;
 
-  events.forEach(evt => {
-    if (evt.type === 'SESSION_COMPLETED' || evt.sessionId) {
-      const sessionId = evt.sessionId || evt.payload?.sessionId;
-      if (sessionId && !localSessions.some(s => s.id === sessionId)) {
+  const revoked = new Set(safeStorageGet('learningTracker_revokedEvents', []));
+  events.forEach(envelope => {
+    const evt = { ...envelope, ...envelope?.payload };
+    if (revoked.has(evt.sessionId || evt.completionId || evt.eventId || evt.id)) return;
+    if (evt.type === 'SESSION_COMPLETED' || evt.sessionId || envelope?.entityType === SYNC_ENTITY_TYPES.FOCUS_SESSION) {
+      const sessionId = evt.sessionId || evt.id || evt.eventId;
+      if (sessionId && !localSessions.some(s => s.id === sessionId || s.sessionId === sessionId)) {
+        const minutes = Number(evt.durationMinutes ?? evt.duration ?? (evt.durationSeconds / 60));
+        const durationMinutes = Number.isFinite(minutes) && minutes > 0 ? minutes : 0;
+        const endedAt = evt.endedAt || evt.completedAt;
         localSessions.push({
-          id: sessionId,
-          subjectId: evt.subjectId || evt.payload?.subjectId,
-          phaseId: evt.phaseId || evt.payload?.phaseId,
-          taskId: evt.taskId || evt.payload?.taskId,
-          subtaskId: evt.subtaskId || evt.payload?.subtaskId,
-          durationMinutes: evt.durationMinutes || evt.payload?.durationMinutes || 25,
-          notes: evt.notes || evt.payload?.notes || '',
-          difficulty: evt.difficulty || evt.payload?.difficulty || 'medium',
-          date: evt.completedAt || evt.payload?.completedAt || new Date().toISOString()
+          id: sessionId, sessionId,
+          subjectId: evt.subjectId, phaseId: evt.phaseId, taskId: evt.taskId, subtaskId: evt.subtaskId || null,
+          durationMinutes, durationSeconds: Math.round(durationMinutes * 60),
+          date: evt.date || endedAt || evt.startedAt || evt.timestamp,
+          startedAt: evt.startedAt, endedAt, timestamp: evt.timestamp,
+          type: evt.type === 'quick' ? 'quick' : evt.type === 'review' || evt.reviewOnly ? 'review' : 'focus',
+          firstFollowUp: evt.firstFollowUp === true,
+          partial: Boolean(evt.partial || (evt.type !== 'quick' && durationMinutes < 1)),
+          activityFinished: evt.activityFinished === true,
+          explainWithoutNotes: ['yes', 'partly', 'no'].includes(evt.explainWithoutNotes) ? evt.explainWithoutNotes : null,
+          check: evt.check, resumePoint: typeof evt.resumePoint === 'string' ? evt.resumePoint.slice(0, 180) : '',
+          notes: typeof evt.notes === 'string' ? evt.notes : '', difficulty: evt.difficulty || null
         });
         sessionsUpdated = true;
       }
-    } else if (evt.type === 'TASK_COMPLETED' || evt.completionId) {
-      const completionId = evt.completionId || evt.payload?.completionId;
+    } else if (evt.type === 'TASK_COMPLETED' || evt.completionId || envelope?.entityType === SYNC_ENTITY_TYPES.TASK_COMPLETION || (evt.completedAt && evt.taskId && evt.id)) {
+      const completionId = evt.completionId || evt.id || evt.eventId;
       if (completionId && !localCompletions.some(c => c.id === completionId)) {
         const subtaskId = evt.subtaskId || evt.payload?.subtaskId;
         const taskId = evt.taskId || evt.payload?.taskId;
@@ -269,7 +300,9 @@ export function reconcileRemoteEvents(events = []) {
           subtaskId,
           durationMinutes: evt.durationMinutes || evt.payload?.durationMinutes || 0,
           notes: evt.notes || evt.payload?.notes || '',
-          completedAt: evt.completedAt || evt.payload?.completedAt || new Date().toISOString()
+          completedAt: evt.completedAt || evt.date,
+          date: evt.date,
+          explainWithoutNotes: evt.explainWithoutNotes
         });
         completionsUpdated = true;
 
@@ -278,13 +311,15 @@ export function reconcileRemoteEvents(events = []) {
           localRoadmap.forEach(subject => {
             (subject.phases || []).forEach(phase => {
               (phase.tasks || []).forEach(task => {
+                if (task.id !== taskId || (evt.subjectId && subject.id !== evt.subjectId) ||
+                    (evt.phaseId && phase.id !== evt.phaseId)) return;
                 if (subtaskId && Array.isArray(task.subtasks)) {
                   const match = task.subtasks.find(st => st.id === subtaskId || st.name === subtaskId);
                   if (match && !match.completed) {
                     match.completed = true;
                     roadmapUpdated = true;
                   }
-                } else if (task.id === taskId && !task.completed) {
+                } else if (!subtaskId && !task.completed) {
                   task.completed = true;
                   roadmapUpdated = true;
                 }
@@ -297,13 +332,13 @@ export function reconcileRemoteEvents(events = []) {
   });
 
   if (sessionsUpdated) {
-    safeStorageSet('sessions', localSessions);
+    publishRecords('sessions', localSessions);
   }
   if (completionsUpdated) {
-    safeStorageSet('learningTracker_taskCompletions', localCompletions);
+    publishRecords('learningTracker_taskCompletions', localCompletions);
   }
   if (roadmapUpdated) {
-    safeStorageSet('roadmap', localRoadmap);
+    publishRecords('roadmap', localRoadmap);
   }
 }
 
@@ -316,11 +351,15 @@ export function reconcileRemoteRevocations(revocations = []) {
   const targetIds = new Set(revocations.map(r => r.targetEventId || r.payload?.targetEventId).filter(Boolean));
   if (targetIds.size === 0) return;
 
+  const revoked = new Set(safeStorageGet('learningTracker_revokedEvents', []));
+  targetIds.forEach(id => revoked.add(id));
+  if (!safeStorageSet('learningTracker_revokedEvents', [...revoked]).ok) throw new Error('Could not save undo history');
+
   // 1. Remove revoked sessions
   const localSessions = safeStorageGet('sessions', []);
   const filteredSessions = localSessions.filter(s => !targetIds.has(s.id));
   if (filteredSessions.length !== localSessions.length) {
-    safeStorageSet('sessions', filteredSessions);
+    publishRecords('sessions', filteredSessions);
   }
 
   // 2. Remove revoked task completions
@@ -329,24 +368,28 @@ export function reconcileRemoteRevocations(revocations = []) {
   const filteredCompletions = localCompletions.filter(c => !targetIds.has(c.id));
 
   if (filteredCompletions.length !== localCompletions.length) {
-    safeStorageSet('learningTracker_taskCompletions', filteredCompletions);
+    publishRecords('learningTracker_taskCompletions', filteredCompletions);
 
     // Rollback task completion flag in roadmap
     const localRoadmap = safeStorageGet('roadmap', []);
     let roadmapChanged = false;
 
     removedCompletions.forEach(comp => {
+      if (filteredCompletions.some(c => c.subjectId === comp.subjectId && c.phaseId === comp.phaseId &&
+        c.taskId === comp.taskId && (c.subtaskId || null) === (comp.subtaskId || null))) return;
       if (Array.isArray(localRoadmap)) {
         localRoadmap.forEach(subject => {
           (subject.phases || []).forEach(phase => {
             (phase.tasks || []).forEach(task => {
+              if (task.id !== comp.taskId || (comp.subjectId && subject.id !== comp.subjectId) ||
+                  (comp.phaseId && phase.id !== comp.phaseId)) return;
               if (comp.subtaskId && Array.isArray(task.subtasks)) {
                 const match = task.subtasks.find(st => st.id === comp.subtaskId || st.name === comp.subtaskId);
                 if (match && match.completed) {
                   match.completed = false;
                   roadmapChanged = true;
                 }
-              } else if (task.id === comp.taskId && task.completed) {
+              } else if (!comp.subtaskId && task.completed) {
                 task.completed = false;
                 roadmapChanged = true;
               }
@@ -357,7 +400,7 @@ export function reconcileRemoteRevocations(revocations = []) {
     });
 
     if (roadmapChanged) {
-      safeStorageSet('roadmap', localRoadmap);
+      publishRecords('roadmap', localRoadmap);
     }
   }
 }

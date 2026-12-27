@@ -485,7 +485,6 @@ export async function signInWithGoogle(options = {}) {
 
   // 1. Honest Configuration Check: Never simulate or fall back to fake auth
   if (!isFirebaseConfigured()) {
-    sessionStorage.removeItem('lt:pendingLogin');
     requestGuestClaim(false);
     setAccountState(ACCOUNT_STATES.SIGNED_OUT);
     return {
@@ -510,7 +509,6 @@ export async function signInWithGoogle(options = {}) {
 
   try {
     requestGuestClaim(claimExistingLocalData && hasExistingLocalData());
-    sessionStorage.setItem('lt:pendingLogin', String(Date.now()));
     let userCredential;
 
     if (useRedirect) {

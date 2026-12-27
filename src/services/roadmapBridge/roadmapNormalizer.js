@@ -1,3 +1,4 @@
+import { practiceFields } from '../../utils/practiceChecks';
 /**
  * roadmapNormalizer.js
  *
@@ -863,6 +864,7 @@ function extractDoingTasks(moduleObj) {
         return {
           id: (typeof s === 'object' && s.id) ? s.id : `st-${sIdx + 1}`,
           name: sName,
+          ...practiceFields(s),
           title: sName,
           completed: false
         };
@@ -1599,6 +1601,7 @@ function normalizeJsonObject(obj, defaultSubjectName) {
         return {
           id: `sub-${pIdx + 1}-${tIdx + 1}-${sIdx + 1}`,
           name: subName || `Action ${sIdx + 1}`,
+          ...practiceFields(st),
           completed: false,
           completedAt: null
         };
@@ -1611,6 +1614,7 @@ function normalizeJsonObject(obj, defaultSubjectName) {
       return {
         id: task.id || `task-${pIdx + 1}-${tIdx + 1}`,
         name: taskName,
+        ...practiceFields(task),
         subtasks,
         learningUnits: taskLearningUnits,
         doingTasks: taskDoingTasks,
@@ -1808,7 +1812,9 @@ export function normalizeRoadmapInput(rawInput, learnerContextInput = {}) {
         tasks: (p.tasks || []).map((t, tIdx) => ({
           id: t.id || `task-${idx + 1}-${pIdx + 1}-${tIdx + 1}`,
           name: sanitizeText(t.name || `Task ${tIdx + 1}`),
+          ...practiceFields(t),
           subtasks: (t.subtasks || []).map((st, sIdx) => ({
+            ...practiceFields(st),
             id: st.id || `sub-${idx + 1}-${pIdx + 1}-${tIdx + 1}-${sIdx + 1}`,
             name: typeof st === 'string' ? sanitizeText(st) : sanitizeText(st.name || `Step ${sIdx + 1}`),
             completed: false,
@@ -1941,6 +1947,7 @@ export function normalizeRoadmapInput(rawInput, learnerContextInput = {}) {
   let totalArcs = 0;
   let totalModules = 0;
   let totalSubtasks = 0;
+  let practiceCount = 0, rubricCount = 0, uncoveredCount = 0;
   let totalProjects = 0;
   let totalCompetencies = 0;
   let totalFrontier = 0;
@@ -1959,6 +1966,11 @@ export function normalizeRoadmapInput(rawInput, learnerContextInput = {}) {
       totalModules += (p.tasks || []).length;
       (p.tasks || []).forEach(t => {
         totalSubtasks += (t.subtasks || []).length;
+        for (const step of t.subtasks?.length ? t.subtasks : [t]) {
+          practiceCount += step.practiceQuestions?.length || 0;
+          if (step.practiceRubric) rubricCount++;
+          if (!step.practiceQuestions?.length && !step.practiceRubric) uncoveredCount++;
+        }
         totalLearningUnits += (t.learningUnits || []).length;
         totalDoingTasks += (t.doingTasks || []).length;
       });
@@ -2062,6 +2074,7 @@ export function normalizeRoadmapInput(rawInput, learnerContextInput = {}) {
       arcCount: totalArcs,
       moduleCount: totalModules,
       subtaskCount: totalSubtasks,
+      practiceCount, rubricCount, uncoveredCount,
       learningUnitCount: totalLearningUnits,
       doingTaskCount: totalDoingTasks,
       projectCount: totalProjects,

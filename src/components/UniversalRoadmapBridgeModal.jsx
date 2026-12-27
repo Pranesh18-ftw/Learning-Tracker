@@ -910,7 +910,7 @@ const UniversalRoadmapBridgeModal = ({
                 </div>
 
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Copy this specification into your study assistant (ChatGPT, Claude, Gemini, DeepSeek). Then paste the resulting syllabus into Step 2.
+                  Copy this prompt into your study assistant. It asks for exercises and feedback tailored to your goal. Paste the full JSON from its reply into Step 2 to keep the answer keys.
                 </p>
               </div>
             </div>
@@ -1170,6 +1170,12 @@ Examples:
                     <span className="px-3 py-1 rounded-xl bg-purple-100 dark:bg-purple-950 text-purple-700 dark:text-purple-300 font-bold text-xs">
                       {normalizationReport.summaryMetrics.subtaskCount} Subtasks
                     </span>
+                    <p className="w-full text-sm text-slate-700 dark:text-slate-200">
+                      {normalizationReport.summaryMetrics.practiceCount || 0} practice questions · {normalizationReport.summaryMetrics.rubricCount || 0} steps with self-review criteria.
+                      {' '}Astra uses the imported answer keys. Check them against your sources.
+                      {normalizationReport.summaryMetrics.uncoveredCount > 0 &&
+                        ` ${normalizationReport.summaryMetrics.uncoveredCount} steps have no usable questions or criteria. You can use your own notes or request the full practice JSON before importing.`}
+                    </p>
                     {normalizationReport.summaryMetrics.projectCount > 0 && (
                       <span className="px-3 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 font-bold text-xs">
                         {normalizationReport.summaryMetrics.projectCount} Projects
@@ -1262,6 +1268,18 @@ Examples:
                                         <span className="text-slate-400 text-[11px]">({task.subtasks.length} subtasks)</span>
                                       )}
                                     </div>
+                                    {(task.subtasks?.length ? task.subtasks : [task]).map(step =>
+                                      (step.practiceQuestions?.length || step.practiceRubric) ? (
+                                        <details key={step.id} className="p-2 break-words">
+                                          <summary className="cursor-pointer">{step.name} · {step.practiceQuestions?.length || 0} questions</summary>
+                                          <p>{step.practiceRubric}</p>
+                                          {step.practiceQuestions?.map(q => <div className="my-2" key={q.id}>
+                                            <strong>{q.prompt}</strong>
+                                            <p>Answer key · {q.choices ? q.choices[q.answerIndex] : q.answer}</p>
+                                            <p>{q.explanation}</p>
+                                          </div>)}
+                                        </details>
+                                      ) : null)}
                                   </div>
                                 ))}
                               </div>

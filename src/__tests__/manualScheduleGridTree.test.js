@@ -131,7 +131,7 @@ describe('Manual Scheduling from Tree in Schedule Grid', () => {
     });
 
     expect(handleSchedule).toHaveBeenCalled();
-    const [subjId, phaseId, taskId, subtaskId, scheduledDate] = handleSchedule.mock.calls[0];
+    const [subjId, phaseId, , , scheduledDate] = handleSchedule.mock.calls[0];
     expect(subjId).toBe('subj-robotics');
     expect(phaseId).toBe('phase-1');
     expect(scheduledDate).toBe(today);

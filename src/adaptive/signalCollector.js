@@ -118,7 +118,7 @@ export function collectRawSignals({
     return {
       id: s.id || s.sessionId,
       durationMinutes: durMins,
-      completed: s.activityFinished ?? s.completed ?? true,
+      completed: s.activityFinished ?? s.completed ?? false,
       startedAt: start,
       endedAt: end,
       difficulty: s.difficulty || 'medium',

@@ -160,7 +160,7 @@ export const resolveChallengePrompt = (task = {}, subtask = {}) => {
   if (conceptId === 'capacitors-rc-dynamics' || text.includes('capacitor')) {
     return 'Understand how a capacitor stores and releases energy.';
   }
-  if (conceptId === 'bjt-cutoff-saturation' || text.includes('q1') || text.includes('bjt')) {
+  if (conceptId === 'bjt-cutoff-saturation' || text.includes('bjt')) {
     return 'Determine the base excitation threshold that drives Q1 into saturation.';
   }
   if (conceptId === 'diode-mechanics' || text.includes('diode')) {
@@ -173,5 +173,5 @@ export const resolveChallengePrompt = (task = {}, subtask = {}) => {
     return 'Understand why current scales inversely with resistance.';
   }
 
-  return `Work through ${name} from first principles and test your recall.`;
+  return 'Start with one small attempt. Check it against a source you trust.';
 };

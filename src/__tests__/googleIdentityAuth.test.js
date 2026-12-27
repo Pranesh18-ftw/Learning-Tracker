@@ -32,7 +32,6 @@ import {
   signOutUser,
   deleteUserAccountPermanently,
   getAuthSession,
-  getCurrentUser,
   getAccountState,
   hasExistingLocalData,
   subscribeToAuthState,
@@ -41,13 +40,12 @@ import {
   getAuthLifecycleState,
   resetAuthLifecycleForTest,
   ACCOUNT_STATES,
-  AUTH_LIFECYCLE_STATES,
-  AUTH_STATE_KEY
+  AUTH_LIFECYCLE_STATES
 } from '../services/authService';
-import { isFirebaseConfigured, mapFirebaseAuthError, FIREBASE_AUTH_ERROR_CODES } from '../services/firebase';
+import { isFirebaseConfigured, FIREBASE_AUTH_ERROR_CODES } from '../services/firebase';
 import { getOrCreateAccount, linkAuthProvider } from '../services/accountIdentityService';
-import { safeStorageSet, safeStorageGet, safeStorageRemove } from '../utils/storage';
-import { getOutbox, enqueueMutation, clearOutbox, reassignOutboxToAccount } from '../services/syncEngine';
+import { safeStorageSet, safeStorageGet } from '../utils/storage';
+import { getOutbox, enqueueMutation } from '../services/syncEngine';
 import { SYNC_ENTITY_TYPES, SYNC_OPERATIONS } from '../shared/accountSyncProtocol';
 
 // Mock the Firebase modular SDK

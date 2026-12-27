@@ -71,11 +71,11 @@ describe('Reality Audit P0 & P1 Verification', () => {
     const practical = expectations.find(e => e.id === 'practical');
     const projects = expectations.find(e => e.id === 'projects');
 
-    expect(foundations.statusKey).toBe('DEMONSTRATED');
+    expect(foundations.statusKey).toBe('PRACTICED');
     expect(foundations.evidence).toContain('completed milestone');
 
-    expect(practical.statusKey).toBe('DEMONSTRATED');
-    expect(projects.statusKey).toBe('DEMONSTRATED');
+    expect(practical.statusKey).toBe('PRACTICED');
+    expect(projects.statusKey).toBe('PRACTICED');
     expect(projects.evidence).toContain('Temperature Monitor Project');
   });
 

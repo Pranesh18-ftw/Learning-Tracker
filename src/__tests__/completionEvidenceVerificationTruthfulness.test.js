@@ -19,11 +19,7 @@
  * 12. fake/default verification phrases cannot appear in empty states
  */
 
-import {
-  EVIDENCE_STATES,
-  COMPLETION_STATES,
-  resolveEvidenceState
-} from '../shared/evidenceVerificationProtocol';
+import { EVIDENCE_STATES, resolveEvidenceState } from '../shared/evidenceVerificationProtocol';
 
 import {
   buildArchiveArtifacts

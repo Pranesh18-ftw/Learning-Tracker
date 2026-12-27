@@ -43,7 +43,7 @@ const TrajectoryCapabilityMap = ({
         {/* Legend */}
         <div className="flex flex-wrap items-center gap-2 text-xs font-sans text-slate-600 dark:text-slate-400">
           <span className="flex items-center gap-1 font-bold text-emerald-600 dark:text-emerald-400">
-            <span>✓</span> Demonstrated
+            <span>✓</span> Spaced checks correct
           </span>
           <span>·</span>
           <span className="flex items-center gap-1 font-bold text-violet-600 dark:text-violet-400">

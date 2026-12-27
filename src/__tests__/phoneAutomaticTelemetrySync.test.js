@@ -20,12 +20,13 @@
 
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
+// Exercise the connected UI only in this suite. phoneBeta.test.js covers the production lock.
+jest.mock('../shared/phoneBeta', () => ({ isPhonePairingLocked: () => false }));
 import FocusSpace from '../components/FocusSpace';
 import {
   COMPANION_REACHABILITY_THRESHOLD_MS,
   DEVICE_INACTIVITY_EXPIRY_MS,
-  isDeviceInactivityExpired,
-  isDeviceReachable
+  isDeviceInactivityExpired
 } from '../shared/phonePolicy';
 import {
   isCompanionPaired,
@@ -33,14 +34,8 @@ import {
   setPairedDeviceRecord,
   getPairedDevice,
   clearFocusIntegrityData,
-  recordFocusTelemetry,
-  getTelemetryForSession,
-  getTelemetryStatusForSession,
-  reconcileLateTelemetry
+  recordFocusTelemetry
 } from '../services/focusIntegrityService';
-import {
-  handlePhoneApiRequest
-} from '../server/phone/phoneApiRouter';
 import {
   createInMemoryPhoneRepository
 } from '../server/phone/phoneDurableRepository';
@@ -62,10 +57,6 @@ import {
 import {
   reconcileSessionTelemetry
 } from '../server/phone/telemetryReconciliationService';
-import {
-  TELEMETRY_STATUS,
-  APP_CATEGORIES
-} from '../shared/focusIntegrityProtocol';
 import {
   setAuthTokenProvider,
   resetAuthTokenProvider

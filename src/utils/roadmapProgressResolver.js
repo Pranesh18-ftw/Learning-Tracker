@@ -1,3 +1,4 @@
+import { practiceFields } from './practiceChecks';
 /**
  * roadmapProgressResolver.js
  *
@@ -61,12 +62,14 @@ export const normalizeRoadmap = (rawRoadmap) => {
             return {
               id: `${taskId}-sub-${stIdx + 1}`,
               name: st,
+              ...practiceFields(st),
               completed: false,
               completedAt: null
             };
           }
           return {
             ...st,
+            ...practiceFields(st),
             id: st.id || `${taskId}-sub-${stIdx + 1}`,
             name: st.name || st.title || `Subtask ${stIdx + 1}`,
             completed: Boolean(st.completed),
@@ -81,6 +84,7 @@ export const normalizeRoadmap = (rawRoadmap) => {
 
         return {
           ...task,
+          ...practiceFields(task),
           id: taskId,
           name: taskName,
           subtasks: normalizedSubtasks,

@@ -30,6 +30,6 @@ test('a manual check or two self-reports across midnight never claim mastery', (
     attempt('2026-12-24', 'yes', { endedAt: '2026-12-24T23:59:00' }),
     attempt('2026-12-25', 'yes', { endedAt: '2026-12-25T00:01:00' })
   ])[0];
-  expect(result.stage).toBe('Recalled twice');
+  expect(result.stage).toBe('Self-reported recall');
   expect(result.recallDates).toEqual(['2026-12-24', '2026-12-25']);
 });

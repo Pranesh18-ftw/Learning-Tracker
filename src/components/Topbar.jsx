@@ -1,5 +1,4 @@
-import { loadIdentity as readLoginIdentity } from '../utils/identityRealityResolver';
-import { isProfileActive } from '../utils/profileStorage';
+import { navItems } from '../utils/navigation';
 import React, { useState, useEffect, useRef } from 'react';
 import { Moon, Sun, Activity, Zap, Search, Menu, X, Palette } from 'lucide-react';
 import { useRoadmap } from '../context/RoadmapContext';
@@ -20,14 +19,7 @@ import GoogleSignInModal from './GoogleSignInModal';
  */
 const Topbar = ({ activeTab, setActiveTab, streakCount: propStreakCount }) => {
   const [isPaletteOpen, setIsPaletteOpen] = useState(false);
-  const [startOnboarding] = useState(() => {
-    const pending = Number(sessionStorage.getItem('lt:pendingLogin'));
-    if (!pending || isProfileActive(null) || Date.now() - pending > 600000) return false;
-    sessionStorage.removeItem('lt:pendingLogin');
-    const goal = readLoginIdentity().destination?.primaryGoal;
-    return !goal || goal === 'Embedded Systems Internship';
-  });
-  const [showAuthModal, setShowAuthModal] = useState(startOnboarding);
+  const [showAuthModal, setShowAuthModal] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const headerRef = useRef(null);
   const prevMobileMenuOpen = useRef(isMobileMenuOpen);
@@ -108,15 +100,7 @@ const Topbar = ({ activeTab, setActiveTab, streakCount: propStreakCount }) => {
     ? resolvedStreak
     : (typeof calculateStreak === 'function' ? calculateStreak() : 0);
 
-  const navItems = [
-    { id: 'dashboard', label: 'Now', icon: '⚡' },
-    { id: 'roadmap', label: 'World', icon: '🗺️' },
-    { id: 'learning-plan', label: 'Path', icon: '🧭' },
-    { id: 'stats', label: 'Growth', icon: '📈' },
-    { id: 'achievements', label: 'Archive', icon: '🏛️' },
-    { id: 'trajectory', label: 'Trajectory', icon: '🎯' },
-    { id: 'settings', label: 'Identity', icon: '🎛️' },
-  ];
+
 
   return (
     <header ref={headerRef} className="sticky top-0 z-50 glass-workbench transition-colors">
@@ -130,7 +114,7 @@ const Topbar = ({ activeTab, setActiveTab, streakCount: propStreakCount }) => {
               aria-label="Learning Tracker Home"
               className="flex items-center gap-2 group text-left cursor-pointer"
             >
-              <div className="w-9 h-9 rounded-xl bg-copper-600 dark:bg-copper-600 flex items-center justify-center text-white shadow-xs group-hover:scale-105 transition-transform border border-copper-700 btn-shimmer">
+              <div className="w-9 h-9 rounded-xl bg-copper-600 dark:bg-copper-600 flex items-center justify-center text-white shadow-xs group-hover:scale-105 transition-transform border border-copper-700">
                 <Zap className="w-5 h-5 fill-current" />
               </div>
               <div className="hidden sm:block">
@@ -184,7 +168,8 @@ const Topbar = ({ activeTab, setActiveTab, streakCount: propStreakCount }) => {
                   id={`${item.id}-nav-item`}
                   onClick={() => setActiveTab(item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  title={item.label}
+                  title={item.description}
+                  aria-label={item.label}
                   className={`px-2 xl:px-2.5 py-1 sm:py-1.5 rounded-full text-xs font-bold shrink-0 transition-all flex items-center gap-1 xl:gap-1.5 ${
                     isActive
                       ? 'bg-gradient-to-r from-amber-500/30 to-orange-500/25 border border-amber-400/45 text-amber-800 dark:text-amber-200 shadow-[0_2px_12px_rgba(245,158,11,0.25)] translate-y-[-1px]'
@@ -242,7 +227,7 @@ const Topbar = ({ activeTab, setActiveTab, streakCount: propStreakCount }) => {
                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 text-xs font-sans font-medium select-none"
                 title="Checking authentication..."
               >
-                <span className="w-2 h-2 rounded-full bg-electric-500 animate-ping shrink-0" />
+                <span className="w-2 h-2 rounded-full bg-electric-500 shrink-0" />
                 <span className="hidden sm:inline text-xs font-semibold">Verifying...</span>
               </div>
             ) : account?.authProvider === 'google' ? (
@@ -262,7 +247,7 @@ const Topbar = ({ activeTab, setActiveTab, streakCount: propStreakCount }) => {
                       className="w-4 h-4 rounded-full object-cover shrink-0"
                     />
                   ) : (
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0" />
+                    <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                   )}
                   <span className="hidden sm:inline max-w-[100px] truncate">
                     {account.displayName ? account.displayName.split(' ')[0] : 'Google'}
@@ -362,6 +347,7 @@ const Topbar = ({ activeTab, setActiveTab, streakCount: propStreakCount }) => {
                 <button
                   key={item.id}
                   id={`mobile-${item.id}-nav-item`}
+                  title={item.description}
                   type="button"
                   onClick={() => {
                     setActiveTab(item.id);
@@ -452,7 +438,6 @@ const Topbar = ({ activeTab, setActiveTab, streakCount: propStreakCount }) => {
       {/* Google Sign-In & Minimal Onboarding Modal */}
       <GoogleSignInModal
         isOpen={showAuthModal}
-        startOnboarding={startOnboarding}
         onClose={() => setShowAuthModal(false)}
         onSuccess={() => {
           setShowAuthModal(false);

@@ -15,11 +15,10 @@ import { createRoot } from 'react-dom/client';
 import TemporalInstrumentTimer from '../components/TemporalInstrumentTimer';
 import VisualGuidedPath, { SpatialTravelerDrone, ExplorerTravelerAvatar } from '../components/VisualGuidedPath';
 import AchievementNotification, { VolumetricTrophySvg, SpiderHeroCelebrantSvg } from '../components/AchievementNotification';
-import SpiderRevisionOverlay, { StylizedSpiderSvg } from '../components/SpiderRevisionOverlay';
+import SpiderRevisionOverlay from '../components/SpiderRevisionOverlay';
 import SymbioteSignInEffect from '../components/SymbioteSignInEffect';
 import PacmanPairingStation from '../components/PacmanPairingStation';
 import SpatialSurface from '../components/SpatialSurface';
-import { usePointerDepth } from '../hooks/usePointerDepth';
 import { useSpatialTilt } from '../utils/useSpatialTilt';
 import * as RoadmapContextModule from '../context/RoadmapContext';
 
@@ -48,7 +47,7 @@ describe('2.5D Spatial & Tactile Depth Upgrade', () => {
   // 1. TEMPORAL INSTRUMENT TIMER (Phase 5.A)
   // =========================================================================
   describe('Phase 5.A: Temporal Instrument Focus Timer', () => {
-    test('renders 5 distinct physical layers and correct digital chronometer readout', () => {
+    test('renders a calibrated dial and correct digital time', () => {
       act(() => {
         root.render(
           <TemporalInstrumentTimer
@@ -62,11 +61,11 @@ describe('2.5D Spatial & Tactile Depth Upgrade', () => {
 
       const timerEl = container.querySelector('[role="region"]');
       expect(timerEl).not.toBeNull();
-      expect(timerEl.getAttribute('aria-label')).toBe('Temporal Focus Instrument');
+      expect(timerEl.getAttribute('aria-label')).toBe('Focus timer');
 
       // Digital readout: 1500s = 25:00
       expect(container.textContent).toContain('25:00');
-      expect(container.textContent).toContain('25m Container');
+      expect(container.textContent).toContain('25 min session');
 
       // Calibration ticks: 60 lines
       const tickLines = container.querySelectorAll('svg line');
@@ -74,10 +73,10 @@ describe('2.5D Spatial & Tactile Depth Upgrade', () => {
       expect(tickLines.length).toBeGreaterThanOrEqual(60);
 
       // Active status label
-      expect(container.textContent).toContain('ACTIVE TEMPORAL CONTAINER');
+      expect(container.textContent).toContain('Focusing');
     });
 
-    test('updates readout and engages temporal latch when paused', () => {
+    test('shows time remaining and paused state', () => {
       act(() => {
         root.render(
           <TemporalInstrumentTimer
@@ -92,7 +91,7 @@ describe('2.5D Spatial & Tactile Depth Upgrade', () => {
       // 735s = 12:15
       expect(container.textContent).toContain('12:15');
       // Paused state label
-      expect(container.textContent).toContain('TEMPORAL LATCH ENGAGED · PAUSED');
+      expect(container.textContent).toContain('Paused');
     });
 
     test('supports starter kit prop signature remainingSeconds, durationSeconds, and isRunning', () => {
@@ -108,8 +107,8 @@ describe('2.5D Spatial & Tactile Depth Upgrade', () => {
 
       // 600s = 10:00
       expect(container.textContent).toContain('10:00');
-      expect(container.textContent).toContain('20m Container');
-      expect(container.textContent).toContain('ACTIVE TEMPORAL CONTAINER');
+      expect(container.textContent).toContain('20 min session');
+      expect(container.textContent).toContain('Focusing');
     });
   });
 
@@ -365,7 +364,7 @@ describe('2.5D Spatial & Tactile Depth Upgrade', () => {
   // 8. SOURCED & INTEGRATED VISUAL ASSETS VALIDATION
   // =========================================================================
   describe('Phase 8: Sourced & Integrated Visual Assets Validation', () => {
-    test('1. Horological Escapement (horology-escapement.svg) renders mechanical gear teeth & balance spring in timer', () => {
+    test('1. The progress ring moves as study time elapses', () => {
       act(() => {
         root.render(
           <TemporalInstrumentTimer
@@ -377,12 +376,11 @@ describe('2.5D Spatial & Tactile Depth Upgrade', () => {
         );
       });
 
-      // Balance hairspring spiral & escapement gear teeth
-      const hairspringPath = container.querySelector('svg path[d*="M 80 80"]');
-      expect(hairspringPath).not.toBeNull();
-
-      const escapementTeeth = container.querySelector('svg path[d*="M 80 34"]');
-      expect(escapementTeeth).not.toBeNull();
+      const offset = () => Number(container.querySelector('circle[stroke-dashoffset]').getAttribute('stroke-dashoffset'));
+      const initial = offset();
+      expect(initial).toBeGreaterThan(0);
+      act(() => root.render(<TemporalInstrumentTimer timeLeftSeconds={600} targetMinutes={20} status="running" />));
+      expect(offset()).toBeCloseTo(initial / 2);
     });
 
     test('2. Articulated Explorer Traveler (traveler-walk-cycle.svg) renders suit, visor, and life support rig', () => {

@@ -20,11 +20,9 @@ import {
   linkAuthProvider,
   getOrCreateDeviceId,
   getRegisteredDevices,
-  unlinkDevice,
   createPairingTicket,
   verifyPairingTicket,
-  logoutAccount,
-  deleteAccount
+  logoutAccount
 } from '../services/accountIdentityService';
 
 import {

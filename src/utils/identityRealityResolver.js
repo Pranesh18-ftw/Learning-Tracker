@@ -22,22 +22,17 @@ export const IDENTITY_STORAGE_KEY = 'learningTracker_identity';
 
 export const DEFAULT_IDENTITY = {
   destination: {
-    primaryGoal: 'Embedded Systems Internship',
-    statement: 'I want to become genuinely capable of building embedded systems.',
-    targetRole: 'Embedded Systems Engineer',
-    industry: 'Consumer Hardware & Robotics',
-    targetTimeline: '2027 Placement / Internship',
-    priority: 'High',
-    secondaryGoals: [
-      'Build real physical hardware',
-      'Understand electronics deeply from first principles',
-      'Master low-level C and memory architectures'
-    ]
+    primaryGoal: '',
+    statement: '',
+    targetRole: '',
+    industry: '',
+    targetTimeline: '',
+    secondaryGoals: []
   },
   resources: {
-    hardware: ['Laptop', 'ESP32', 'Multimeter', 'Breadboard'], // [] empty = None (simulation mode)
-    software: ['VS Code', 'LTspice', 'KiCad', 'Python'],
-    access: ['Home workspace', 'College lab'],
+    hardware: [],
+    software: [],
+    access: [],
     internet: 'Reliable' // 'Reliable' | 'Limited' | 'Mostly mobile data' | 'Offline often'
   },
   timeReality: {
@@ -50,7 +45,7 @@ export const DEFAULT_IDENTITY = {
     primaryLocation: 'Mixed (Home & College)',
     noiseLevel: 'Moderate noise' // 'Quiet environment' | 'Moderate noise' | 'Frequent interruption' | 'Shared space'
   },
-  constraints: ['Time', 'College schedule', 'Hardware budget'],
+  constraints: [],
   preferences: {
     startTriggers: ['A concrete problem', 'A project', 'A clear checklist'],
     conceptFlow: 'concrete-to-abstract', // 'concrete-to-abstract' | 'abstract-to-concrete'
@@ -187,11 +182,11 @@ export function resolveSystemKnowledge(identity, sessions = [], roadmap = []) {
   const items = [];
 
   // 1. DECLARED (explicitly entered by user)
-  items.push({
+  if (identity?.destination?.primaryGoal) items.push({
     id: 'dec-goal',
     tier: 'DECLARED',
     category: 'Target Destination',
-    title: identity?.destination?.primaryGoal || 'Stem Mastery',
+    title: identity.destination.primaryGoal,
     detail: identity?.destination?.statement || 'Personal capability goal.',
     source: 'Declared by you in Destination setup',
     confidence: 'Explicit',

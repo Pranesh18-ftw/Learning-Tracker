@@ -30,6 +30,10 @@ export const RESEARCH_CHARTER_ENGINE_LABELS = {
  * @param {Object} context - Learner context
  * @returns {string} Formatted prompt ready to copy-paste
  */
+const practiceContract = `PRACTICE FOR THIS LEARNER
+Write the practice content in the JSON at learningArcs[].modules[].doingTasks[].subtasks[] (or directly on each module subtask). Each subtask must be an object with id, name and practiceRubric. Use the learner's goal, level, language, constraints and actual materials. Give one concrete first action and an observable way to check it in practiceRubric (string, 900 characters max). If a module has no subtasks, put the fields on that module.
+For objectively checkable skills include practiceQuestions with two or three distinct problems, one for recall and one applying it in a new situation. Each entry needs a unique stable string id, prompt, example (a worked example with different inputs), and explanation (why the answer is right and how to fix a common error). Limit each text to 650 characters. Include either choices (2–6 distinct strings) and answerIndex (zero-based integer), or answer (exact JSON number with units and rounding stated in the prompt). Independently solve and verify each key against the supplied material. No executable code or scoring expressions. For open-ended or unverifiable work use an empty practiceQuestions array and a useful rubric for self-review. Do not invent a unique right answer. Keep question IDs stable only while their content stays unchanged.`;
+
 export function generateUniversalV3Charter(context = {}) {
   const goal = context.goal || '[SPECIFY FIELD / LEARNING GOAL]';
   const destination = context.destination || '[SPECIFY DESIRED CAPABILITY / OUTCOME]';
@@ -361,6 +365,8 @@ Top-level keys:
 - adversarialReview
 - completenessAudit
 
+${practiceContract}
+
 learnerContext keys:
 goal, destination, targetMilestoneDeliverables, style, preferredTechStack, theoryPracticeRatio, mandatoryTopics, level, motivation, timeHorizon, weeklyHours, studyRhythm, priorKnowledge, constraints, assumptions.
 
@@ -448,6 +454,8 @@ EVIDENCE: Search and inspect sources; don't rely only on memory/snippets. Prefer
 
 ROADMAP AFTER RESEARCH: Build domain-specific arcs/modules, not generic Beginner→Advanced tiers. Separate LEARNING UNITS from DOING TASKS. Units: ID, objective, prerequisites, misconception, depth, retrieval/transfer, completion criteria. Tasks: ID/mode, tools/prerequisites, 2–4 subtasks + acceptance criteria, deliverable, verification, failure modes/evidence. Include feasible projects, assessable competencies, useful specializations, dependency graph, adaptation rules and integrative missions. Trace FINDING → ROADMAP CHANGE → TASK/PROJECT → CAPABILITY EVIDENCE.
 
+${practiceContract}
+
 OUTPUT 1: research dossier with six layers, gaps, sources/claims, dependencies, uncertainties and limits.
 OUTPUT 2: one valid app JSON (schemaVersion: "${CANONICAL_SCHEMA_VERSION}"). Top-level keys: schemaVersion, learnerContext, fieldIntelligence, dependencyGraph, learningArcs, competencies, projects, specializations, learningMissions, adaptationRules, adversarialReview, completenessAudit. fieldIntelligence keys: fieldDefinition, historicalLineage, foundationalIdeas, knowledgeAreas, competencyAreas, currentState, researchFrontier, openProblems, contestedAreas, fieldTrajectory, evidenceLayers, durabilityMap, survivalStrategy, researchScope, researchMethodology, researchLimitations, coverageGaps, sourceLedger, claims, roadmapInfluences, whatStandardRoadmapWouldMiss, uncertainties. Keep dossier/JSON consistent; exact keys/IDs; no placeholders, ellipses, comments, dangling refs or fabrication. Use null for unknowns; explain empty arrays.
 
@@ -511,7 +519,10 @@ RULES:
 ${missingNotice}
 
 TARGET FORMAT:
-Provide the output as either clean Structured Markdown (# Learning Arc, ## Module, Learning Units, - [ ] Subtask) or Canonical JSON (schemaVersion: "${CANONICAL_SCHEMA_VERSION}") containing:
+Preserve existing exercises, examples and feedback. Derive practice only from supported material.
+${practiceContract}
+
+Provide the output as Canonical JSON (schemaVersion: "${CANONICAL_SCHEMA_VERSION}") containing:
 - fieldIntelligence (fieldDefinition, researchFrontier, openProblems, sourceLedger with types/recency, claims, roadmapInfluences, whatStandardRoadmapWouldMiss, durabilityMap, researchScope, researchLimitations, coverageGaps)
 - learningArcs with modules, learning units (knowledge), and doing tasks/subtasks (application)
 - practical projects with scaffolding levels, failure modes, and motivating insights

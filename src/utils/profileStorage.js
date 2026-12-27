@@ -27,7 +27,14 @@ export function selectProfile(uid) {
   if (uid) sessionStorage.removeItem(claimKey);
   if (uid && claim && claim.prefix === profiles.guest && Date.now() - claim.time < 600000 &&
       profiles[id] === undefined) {
-    profiles[id] = profiles.guest;
+    // Keep the history the learner opted into, but begin signed-in setup
+    // without carrying the guest's active topic or tutorial dismissal over.
+    const guest = profiles.guest;
+    localStorage.setItem(guest + 'tutorialCompleted', 'false');
+    localStorage.setItem(guest + 'needsTopicChoice', 'true');
+    localStorage.removeItem(guest + 'selectedSubjectId');
+    localStorage.removeItem(guest + 'learningTracker_currentLearningContext');
+    profiles[id] = guest;
     delete profiles.guest;
   }
   if (profiles[id] === undefined) profiles[id] = 'lt:data:' + Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-') + ':';

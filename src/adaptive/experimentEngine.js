@@ -76,7 +76,7 @@ export function recordSessionInExperiment(sessionData) {
       interruptionCount: hasPhoneTelemetry ? sessionData.interruptionCount : (typeof sessionData.interruptionCount === 'number' ? sessionData.interruptionCount : null),
       hasPhoneTelemetry,
       difficulty: sessionData.difficulty || 'medium',
-      explainWithoutNotes: sessionData.explainWithoutNotes || 'yes',
+      explainWithoutNotes: sessionData.explainWithoutNotes || null,
       completedAt: Date.now()
     };
 

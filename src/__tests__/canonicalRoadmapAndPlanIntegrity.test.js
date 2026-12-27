@@ -5,12 +5,9 @@ import { safeStorageSet } from '../utils/storage';
 import { RoadmapProvider, useRoadmap } from '../context/RoadmapContext';
 import {
   normalizeRoadmap,
-  isTaskCompleted,
   isPhaseCompleted,
   isSubjectCompleted,
   getTaskProgress,
-  getPhaseProgress,
-  getSubjectProgress,
   getTaskProgressDetails,
   getPhaseProgressDetails,
   getSubjectProgressDetails,

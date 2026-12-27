@@ -77,8 +77,8 @@ describe('Growth Evidence Landscape & Developmental Mirror', () => {
     const summary = resolveDevelopmentSummary(sessions, [], sampleRoadmap, 'all');
 
     expect(summary.hasEnoughData).toBe(true);
-    expect(summary.headline).toBe('You are working more independently than you were a month ago.');
-    expect(summary.supportingEvidence).toContain('3 recent sessions required no reference notes');
+    expect(summary.headline).toBe('You reported recalling material without notes.');
+    expect(summary.supportingEvidence).toContain('3 sessions with confident self-ratings');
   });
 
   test('resolveDevelopmentSummary filters by selected domain accurately', () => {
@@ -181,7 +181,7 @@ describe('Growth Evidence Landscape & Developmental Mirror', () => {
 
     const proofs = resolveProofOfGrowth([], sessions, sampleRoadmap, 'all');
     expect(proofs.length).toBeGreaterThan(0);
-    expect(proofs[0].nowMoment).toContain('from memory without looking at notes');
+    expect(proofs[0].nowMoment).toContain('You reported explaining the idea from memory');
     expect(proofs[0].evidenceSnippet).toContain('Derived cutoff & saturation');
   });
 

@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { RoadmapProvider, useRoadmap } from '../context/RoadmapContext';
 import { loadIdentity } from '../utils/identityRealityResolver';
 import Onboarding from '../onboarding/Onboarding';
-import { normalizeRoadmapInput, detectFormat } from '../services/roadmapBridge/roadmapNormalizer';
+import { normalizeRoadmapInput } from '../services/roadmapBridge/roadmapNormalizer';
 
 jest.mock('react-router-dom', () => ({
   useNavigate: () => jest.fn(),
@@ -340,7 +340,7 @@ describe('User AI Response Interpretation Test', () => {
     expect(subject.adaptationRules.rules).toHaveLength(2);
   });
 
-  test('RoadmapProvider importRoadmap handles raw user JSON and updates identity destination', async () => {
+  test('RoadmapProvider importRoadmap keeps imported goals on the subject and preserves the account goal', async () => {
     let contextHandle;
     const TestConsumer = () => {
       contextHandle = useRoadmap();
@@ -369,8 +369,10 @@ describe('User AI Response Interpretation Test', () => {
     expect(activeSubjects[0].name).toBe('Creativity');
 
     const updatedIdentity = loadIdentity();
-    expect(updatedIdentity.destination.primaryGoal).toBe('Creativity');
-    expect(updatedIdentity.destination.targetRole).toBe('Creative Human');
+    expect(activeSubjects[0].learnerContext.primaryLearningGoal).toBe('Creativity');
+    expect(activeSubjects[0].learnerContext.targetDestination).toBe('Creative Human');
+    expect(updatedIdentity.destination.primaryGoal).toBe('');
+    expect(updatedIdentity.destination.targetRole).toBe('');
 
     await act(async () => {
       root.unmount();

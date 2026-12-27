@@ -36,7 +36,7 @@ const GrowthProofCards = ({ proofs = [], onInspectEvidence }) => {
             No growth records yet.
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 font-sans max-w-md mx-auto">
-            Complete unassisted retrieval sessions or reflection notes to establish authentic evidence of conceptual growth.
+            Save a rating or a reflection after practice to see it here.
           </p>
         </div>
       ) : (

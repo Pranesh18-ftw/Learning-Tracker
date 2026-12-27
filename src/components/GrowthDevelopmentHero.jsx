@@ -75,9 +75,9 @@ const GrowthDevelopmentHero = ({
         </div>
 
         {/* Right: Dual View Toggle (Growth Mirror vs Archive Log) */}
-        <div className="shrink-0 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+        <div className="min-w-0 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2">
 
-          <div className="inline-flex p-1 bg-stone-200/60 dark:bg-[#141312] rounded-2xl border border-stone-300 dark:border-[#2A2725] self-start sm:self-auto">
+          <div className="inline-flex flex-wrap max-w-full p-1 bg-stone-200/60 dark:bg-[#141312] rounded-2xl border border-stone-300 dark:border-[#2A2725] self-start sm:self-auto">
             <button
               onClick={() => onChangeViewMode('growth')}
               className={`px-4 py-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${
@@ -87,6 +87,16 @@ const GrowthDevelopmentHero = ({
               }`}
             >
               Growth Mirror
+            </button>
+            <button
+              onClick={() => onChangeViewMode('mastery')}
+              className={`px-4 py-2 rounded-xl text-xs font-mono font-bold transition-all cursor-pointer ${
+                activeViewMode === 'mastery'
+                  ? 'bg-white dark:bg-[#1F1D1B] text-[#141312] dark:text-[#FAF8F5] shadow-sm font-black'
+                  : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
+              }`}
+            >
+              Recall & checks
             </button>
             <button
               onClick={() => onChangeViewMode('archive')}

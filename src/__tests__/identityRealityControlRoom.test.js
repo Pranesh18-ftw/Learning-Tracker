@@ -10,8 +10,7 @@ import {
   DEFAULT_IDENTITY,
   getRealitySummary,
   resolveSystemKnowledge,
-  syncIdentityToSettings,
-  IDENTITY_STORAGE_KEY
+  syncIdentityToSettings
 } from '../utils/identityRealityResolver';
 
 describe('Identity & Reality Engine — identityRealityResolver', () => {
@@ -22,8 +21,8 @@ describe('Identity & Reality Engine — identityRealityResolver', () => {
   test('loadIdentity returns DEFAULT_IDENTITY when storage is empty', () => {
     const identity = loadIdentity();
     expect(identity).toBeDefined();
-    expect(identity.destination.primaryGoal).toBe('Embedded Systems Internship');
-    expect(identity.resources.hardware).toContain('ESP32');
+    expect(identity.destination.primaryGoal).toBe('');
+    expect(identity.resources.hardware).toEqual([]);
     expect(identity.timeReality.weekdayMinutes).toBe(35);
   });
 
@@ -51,7 +50,7 @@ describe('Identity & Reality Engine — identityRealityResolver', () => {
   test('getRealitySummary produces grounded qualitative indicators without fake psychometric numbers', () => {
     const summary = getRealitySummary(DEFAULT_IDENTITY);
     expect(summary.time.label).toContain('35 min weekdays');
-    expect(summary.hardware.label).toContain('Hardware Kit');
+    expect(summary.hardware.label).toContain('Simulation Only');
     expect(summary.feasibility.status).toBe('feasible');
     expect(summary.feasibility.badge).toContain('FEASIBLE');
   });

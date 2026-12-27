@@ -30,7 +30,6 @@ import {
   startExperiment,
   recordSessionInExperiment,
   getActiveExperiment,
-  cancelActiveExperiment,
   isRejectionActive,
   HYPOTHESIS_STATUS,
   RECOMMENDATION_TYPES
@@ -92,6 +91,8 @@ describe('Adaptive Learning Engine Subsystem', () => {
       expect(sessionsSignal).toBeDefined();
       expect(sessionsSignal.source).toBe('observed');
       expect(sessionsSignal.value.length).toBe(1);
+      expect(sessionsSignal.value[0].completed).toBe(false);
+      expect(sessionsSignal.value[0].explainWithoutNotes).toBeNull();
     });
   });
 
@@ -121,11 +122,11 @@ describe('Adaptive Learning Engine Subsystem', () => {
     test('7+ observations provides stable pattern confidence', () => {
       const now = Date.now();
       const mockSessions = [
-        { id: 's1', durationMinutes: 28, startedAt: now - 7 * 86400000 },
-        { id: 's2', durationMinutes: 30, startedAt: now - 6 * 86400000 },
-        { id: 's3', durationMinutes: 32, startedAt: now - 5 * 86400000 },
-        { id: 's4', durationMinutes: 30, startedAt: now - 4 * 86400000 },
-        { id: 's5', durationMinutes: 25, startedAt: now - 3 * 86400000 },
+        { id: 's1', durationMinutes: 28, activityFinished: true, startedAt: now - 7 * 86400000 },
+        { id: 's2', durationMinutes: 30, activityFinished: true, startedAt: now - 6 * 86400000 },
+        { id: 's3', durationMinutes: 32, activityFinished: true, startedAt: now - 5 * 86400000 },
+        { id: 's4', durationMinutes: 30, activityFinished: true, startedAt: now - 4 * 86400000 },
+        { id: 's5', durationMinutes: 25, activityFinished: true, startedAt: now - 3 * 86400000 },
         { id: 's6', durationMinutes: 45, startedAt: now - 2 * 86400000, companionTelemetry: { interruptionCount: 4 } },
         { id: 's7', durationMinutes: 45, startedAt: now - 1 * 86400000, companionTelemetry: { interruptionCount: 5 } }
       ];
@@ -152,9 +153,9 @@ describe('Adaptive Learning Engine Subsystem', () => {
     test('recommends 30m when 45m has high friction and 25-30m is consistent', () => {
       const now = Date.now();
       const sessions = [
-        { id: 's1', durationMinutes: 30, startedAt: now - 5 * 86400000 },
-        { id: 's2', durationMinutes: 30, startedAt: now - 4 * 86400000 },
-        { id: 's3', durationMinutes: 30, startedAt: now - 3 * 86400000 },
+        { id: 's1', durationMinutes: 30, activityFinished: true, startedAt: now - 5 * 86400000 },
+        { id: 's2', durationMinutes: 30, activityFinished: true, startedAt: now - 4 * 86400000 },
+        { id: 's3', durationMinutes: 30, activityFinished: true, startedAt: now - 3 * 86400000 },
         { id: 's4', durationMinutes: 45, startedAt: now - 2 * 86400000, companionTelemetry: { interruptionCount: 4 } },
         { id: 's5', durationMinutes: 45, startedAt: now - 1 * 86400000, companionTelemetry: { interruptionCount: 5 } }
       ];
@@ -246,9 +247,9 @@ describe('Adaptive Learning Engine Subsystem', () => {
     test('rejecting recommendation mutes it and does not immediately repeat it', () => {
       const now = Date.now();
       const sessions = [
-        { id: 's1', durationMinutes: 30, startedAt: now - 5 * 86400000 },
-        { id: 's2', durationMinutes: 30, startedAt: now - 4 * 86400000 },
-        { id: 's3', durationMinutes: 30, startedAt: now - 3 * 86400000 },
+        { id: 's1', durationMinutes: 30, activityFinished: true, startedAt: now - 5 * 86400000 },
+        { id: 's2', durationMinutes: 30, activityFinished: true, startedAt: now - 4 * 86400000 },
+        { id: 's3', durationMinutes: 30, activityFinished: true, startedAt: now - 3 * 86400000 },
         { id: 's4', durationMinutes: 45, startedAt: now - 2 * 86400000, companionTelemetry: { interruptionCount: 4 } },
         { id: 's5', durationMinutes: 45, startedAt: now - 1 * 86400000, companionTelemetry: { interruptionCount: 5 } }
       ];

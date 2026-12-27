@@ -76,8 +76,13 @@ const IdentitySystemSettings = ({
   }, [showResetConfirm, showFeedbackModal]);
 
   const handleSaveSettings = (section = 'all') => {
-    updateSettings(tempSettings);
-    if (tempSettings.pomodoroWorkDuration) {
+    if (section === 'revision') {
+      updateSettings({ revisionIntervalDays: tempSettings.revisionIntervalDays });
+    } else {
+      const changed = tempSettings.pomodoroWorkDuration !== settings?.pomodoroWorkDuration;
+      updateSettings({ ...tempSettings, ...(changed && { manualFocusDuration: true, durationTrial: null }) });
+    }
+    if (section !== 'revision' && tempSettings.pomodoroWorkDuration && !settings?.durationTrial) {
       try {
         const id = loadIdentity();
         if (id?.timeReality?.weekdayMinutes !== tempSettings.pomodoroWorkDuration) {
@@ -101,7 +106,7 @@ const IdentitySystemSettings = ({
     const num = parseFloat(value) || 0;
     setTempSettings(prev => {
       const next = { ...prev, [key]: num };
-      if (key === 'pomodoroWorkDuration') {
+      if (key === 'pomodoroWorkDuration' && !settings?.durationTrial) {
         try {
           const id = loadIdentity();
           if (id?.timeReality?.weekdayMinutes !== num) {
@@ -224,6 +229,33 @@ const IdentitySystemSettings = ({
             }`}
           />
         </button>
+      </div>
+
+      <div className="flex flex-wrap gap-4 text-sm text-slate-700 dark:text-slate-300">
+        <label className="flex flex-wrap items-center gap-2 w-full">Practice prompts
+          <select value={settings?.practiceStyle || 'standard'}
+            onChange={event => updateSettings({ practiceStyle: event.target.value })}
+            className="rounded-lg border border-slate-300 p-2 bg-white dark:bg-slate-900">
+            <option value="standard">Standard</option>
+            <option value="simple">Short steps and simpler words</option>
+            <option value="applied">Apply it to a project or job</option>
+          </select>
+        </label>
+        <label className="inline-flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" checked={Boolean(settings?.reduceMotion)}
+            onChange={event => updateSettings({ reduceMotion: event.target.checked })} />
+          Reduce motion and tilt
+        </label>
+        <label className="inline-flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" checked={settings?.revisionPopup !== false}
+            onChange={event => updateSettings({ revisionPopup: event.target.checked })} />
+          Show revision reminders
+        </label>
+        <label className="inline-flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" checked={settings?.nextDayPractice !== false}
+            onChange={event => updateSettings({ nextDayPractice: event.target.checked })} />
+          Review new practice the next day, then use my regular interval
+        </label>
       </div>
 
       {/* ── 2. FOCUS TIMER INTERVALS ── */}

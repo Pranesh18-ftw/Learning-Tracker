@@ -163,7 +163,7 @@ describe('Topbar Domain Selector & RoadmapPage Resilience', () => {
     expect(container.textContent).toContain('Combinatorial Exploration Heuristics');
   });
 
-  test('RoadmapPage renders empty state with CURATED_ROADMAPS when no subjects loaded', async () => {
+  test('RoadmapPage renders empty state with an explicit add action when no subjects loaded', async () => {
     let caughtError = null;
 
     try {
@@ -179,8 +179,8 @@ describe('Topbar Domain Selector & RoadmapPage Resilience', () => {
     }
 
     expect(caughtError).toBeNull();
-    expect(container.textContent).toContain('Your Knowledge World Awaits');
-    expect(container.textContent).toContain('Or mount a curated foundational path:');
+    expect(container.textContent).toContain('Your list is empty');
+    expect(container.textContent).toContain('Add a topic');
   });
 
   test('generateDeepResearchCharter adapts topic and context into Universal v3.0 and Gemini Compact profiles', () => {

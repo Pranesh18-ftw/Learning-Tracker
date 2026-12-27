@@ -27,7 +27,10 @@ export function resolveTaskWhyTrace(taskOrSubtask) {
   const searchCorpus = `${taskName} ${desc}`;
 
   // Find matching capability in role clusters
-  const clusters = ROLE_CAPABILITY_CLUSTERS['embedded systems'] || [];
+  const subject = taskOrSubtask.subjectName || '';
+  const clusters = /embedded|electronics|circuits|firmware/i.test(subject)
+    ? ROLE_CAPABILITY_CLUSTERS['embedded systems']
+    : /software|programming|python/i.test(subject) ? ROLE_CAPABILITY_CLUSTERS['software & systems'] : [];
   for (const cluster of clusters) {
     for (const cap of cluster.capabilities) {
       const isMatch = (cap.conceptMatch || []).some(m => searchCorpus.includes(m.toLowerCase()));
@@ -37,8 +40,8 @@ export function resolveTaskWhyTrace(taskOrSubtask) {
           capabilityName: cap.name,
           clusterName: cluster.clusterName,
           whyItMatters: cap.whyItMatters,
-          targetRole: destination.primaryRole || 'Embedded Systems Internship',
-          targetTimeline: destination.targetTimeline || '2027 Placement'
+          targetRole: destination.primaryRole || subject || 'Your learning goal',
+          targetTimeline: destination.targetTimeline || 'At your pace'
         };
       }
     }
@@ -46,11 +49,11 @@ export function resolveTaskWhyTrace(taskOrSubtask) {
 
   // Fallback grounded trace based on domain
   return {
-    conceptName: taskOrSubtask.name || taskOrSubtask.taskName || 'Active Engineering Challenge',
-    capabilityName: taskOrSubtask.taskName || 'Technical Core Foundations',
-    clusterName: taskOrSubtask.subjectName || 'Core Systems',
-    whyItMatters: 'Builds first-principles foundational problem-solving necessary for technical engineering mastery.',
-    targetRole: destination.primaryRole || 'Embedded Systems Internship',
-    targetTimeline: destination.targetTimeline || '2027 Placement'
+    conceptName: taskOrSubtask.name || taskOrSubtask.taskName || 'Practice',
+    capabilityName: taskOrSubtask.taskName || 'Practice',
+    clusterName: subject || 'Your topic',
+    whyItMatters: taskOrSubtask.whyItMatters || 'Try it from memory to find out which step needs more practice.',
+    targetRole: destination.primaryRole || subject || 'Your learning goal',
+    targetTimeline: destination.targetTimeline || 'At your pace'
   };
 }

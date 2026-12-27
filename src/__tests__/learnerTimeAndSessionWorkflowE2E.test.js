@@ -1,6 +1,6 @@
 import React, { useContext, act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { safeStorageSet, safeStorageGet } from '../utils/storage';
+import { safeStorageSet } from '../utils/storage';
 import { RoadmapProvider, RoadmapContext } from '../context/RoadmapContext';
 import { getLocalDateKey, addDaysToDateKey } from '../utils/dateUtils';
 
@@ -212,7 +212,6 @@ describe('P1.1 — Part 14: Real Learner Time, Session, Streak, and Metric Workf
 
     const today = getLocalDateKey();
     const yesterday = addDaysToDateKey(today, -1);
-    const twoDaysAgo = addDaysToDateKey(today, -2);
 
     // Add session for yesterday
     act(() => {

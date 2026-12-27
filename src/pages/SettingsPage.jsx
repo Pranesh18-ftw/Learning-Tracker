@@ -42,6 +42,7 @@ import IdentitySystemSettings from '../components/IdentitySystemSettings';
 const SettingsPage = () => {
   const {
     settings,
+    openTutorial,
     updateSettings,
     resetProgress,
     resetDailyProgress,
@@ -200,6 +201,9 @@ const SettingsPage = () => {
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 space-y-8 anim-fade-in">
 
       {/* ── 1. CONTROL ROOM IDENTITY HEADER ── */}
+      <button type="button" className="font-semibold underline underline-offset-4" onClick={() => openTutorial()}>
+        Replay the quick guide
+      </button>
       <IdentityControlRoomHeader
         identity={identity}
         activeSection={activeSection}

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useRoadmap } from '../context/RoadmapContext';
 import {
   Upload,
@@ -19,8 +19,7 @@ import LearningArcModal from '../components/LearningArcModal';
 import FieldIntelligenceDrawer from '../components/FieldIntelligenceDrawer';
 import UniversalRoadmapBridgeModal, { STEPS } from '../components/UniversalRoadmapBridgeModal';
 import { buildSubjectTopology } from '../utils/conceptRelationshipResolver';
-import { updateTrajectoryDestination } from '../utils/trajectoryResolver';
-import { CURATED_ROADMAPS } from '../data/curatedRoadmaps';
+import TopicStart from '../components/TopicStart';
 import { getLocalDateKey } from '../utils/dateUtils';
 
 const resolveSubjectHeadline = (subject) => {
@@ -80,8 +79,8 @@ const RoadmapPage = () => {
     scheduleSubtask,
     importRoadmap,
     updateSubjectDeadline,
-    showTutorial,
-    hasImportedRoadmap,
+    needsTopicChoice,
+    openTutorial,
     lastAction,
     undoLastAction,
     startFocusSession,
@@ -98,8 +97,16 @@ const RoadmapPage = () => {
   const [searchQuery, setSearchQuery] = useState('');
 
   // Modals
-  const [showImportModal, setShowImportModal] = useState(false);
+  const { search } = useLocation();
   const [importModalStep, setImportModalStep] = useState(STEPS.INTENT);
+  const [showImportModal, setShowImportModal] = useState(false);
+  useEffect(() => {
+    if (new URLSearchParams(search).get('import') === '1') {
+      setImportModalStep(STEPS.INPUT);
+      setShowImportModal(true);
+      navigate('/roadmap', { replace: true });
+    }
+  }, [search, navigate]);
   const [deadlineModal, setDeadlineModal] = useState({ show: false, subjectId: null, deadline: '' });
 
   const currentConceptRef = useRef(null);
@@ -120,13 +127,14 @@ const RoadmapPage = () => {
   }, [showImportModal, deadlineModal.show, showFieldIntel, selectedArc]);
 
   // Active Subject Selection
+  const choosingTopic = !subjects?.length || (needsTopicChoice && !selectedSubjectId);
   const activeSubject = useMemo(() => {
-    if (!subjects || subjects.length === 0) return null;
+    if (choosingTopic) return null;
     if (selectedSubjectId) {
       return subjects.find(s => s.id === selectedSubjectId) || subjects[0];
     }
     return subjects[0];
-  }, [subjects, selectedSubjectId]);
+  }, [subjects, selectedSubjectId, choosingTopic]);
 
   // Next task calculation for current milestone anchoring (Unification Pass #12)
   const activeNextTask = useMemo(() => {
@@ -259,32 +267,6 @@ const RoadmapPage = () => {
     });
   };
 
-  // Load Curated Track
-  const handleLoadCurated = (curated) => {
-    if (!curated?.subjects) return;
-    const success = importRoadmap(curated);
-    if (success && curated.subjects[0]) {
-      setSelectedSubjectId(null);
-      if (curated.id === 'electronics-embedded') {
-        updateTrajectoryDestination({
-          primaryRole: 'Embedded Systems Internship',
-          role: 'Embedded Systems Internship',
-          statement: 'I want to build real embedded systems and be ready for internship interviews.',
-          mode: 'career'
-        });
-      } else if (curated.name) {
-        updateTrajectoryDestination({
-          primaryRole: `${curated.name} Specialist`,
-          role: `${curated.name} Specialist`,
-          statement: `Develop capability across ${curated.name}.`,
-          mode: 'career'
-        });
-      }
-    }
-  };
-
-
-
   const handleSaveDeadline = () => {
     if (deadlineModal.subjectId && deadlineModal.deadline) {
       updateSubjectDeadline(deadlineModal.subjectId, deadlineModal.deadline);
@@ -295,21 +277,13 @@ const RoadmapPage = () => {
   return (
     <div className="space-y-6 select-none py-2">
 
-      {/* ── TUTORIAL MESSAGE ── */}
-      {showTutorial && !hasImportedRoadmap && (
-        <div className="bg-blue-50 dark:bg-blue-950/40 border-2 border-blue-200 dark:border-blue-800 rounded-2xl p-4 flex items-center gap-3">
-          <div className="w-8 h-8 bg-blue-600 rounded-xl flex items-center justify-center text-white font-bold text-sm">
-            1
-          </div>
-          <div>
-            <h3 className="font-bold text-blue-900 dark:text-blue-200 text-sm">Welcome to Your Knowledge World!</h3>
-            <p className="text-blue-700 dark:text-blue-300 text-xs">
-              Load a curated track or import your roadmap below to begin exploring your capabilities.
-            </p>
-          </div>
-        </div>
-      )}
-
+      {choosingTopic ? (
+        <TopicStart onImport={() => {
+          setImportModalStep(STEPS.INTENT);
+          setShowImportModal(true);
+        }} />
+      ) : (
+        <>
       {/* ── UNDO BANNER ── */}
       {lastAction && (
         <div className="bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-500 rounded-2xl p-4 flex items-center justify-between shadow-md anim-pop">
@@ -428,6 +402,9 @@ const RoadmapPage = () => {
               <Layers className="w-3.5 h-3.5" />
               <span>Field Intelligence</span>
             </button>
+
+            <button type="button" onClick={() => openTutorial(2)}
+              className="btn-tactile-ghost px-3.5 py-2 text-xs font-semibold">Add a topic</button>
 
             {/* Roadmap Curriculum Architect Button */}
             <button
@@ -566,8 +543,7 @@ const RoadmapPage = () => {
       </div>
 
       {/* ── MAIN VIEWPORT ── */}
-      {subjects && subjects.length > 0 ? (
-        viewMode === 'world' ? (
+      {viewMode === 'world' ? (
           <LearningWorldLandscape
             topology={topology}
             hoveredConcept={hoveredConcept}
@@ -590,64 +566,8 @@ const RoadmapPage = () => {
             </div>
             <TaskTree />
           </div>
-        )
-      ) : (
-        /* Empty State with Curated Tracks */
-        <div className="tile-tactile p-8 text-center max-w-xl mx-auto space-y-5">
-          <div className="w-16 h-16 rounded-3xl bg-electric-600 text-white flex items-center justify-center text-3xl mx-auto shadow-lg">
-            🗺️
-          </div>
-          <h2 className="font-display font-black text-2xl text-slate-900 dark:text-white">
-            Your Knowledge World Awaits
-          </h2>
-          {/* Custom Track Generator CTA */}
-          <div className="p-4 sm:p-5 rounded-2xl bg-slate-100/80 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 flex flex-col sm:flex-row items-center justify-between gap-4 text-left">
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 font-bold text-sm text-slate-900 dark:text-white">
-                <Compass className="w-4 h-4 text-electric-600 dark:text-electric-400" />
-                <span>Build or Import Custom Study Roadmap</span>
-              </div>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-                Generate a structured, milestone-driven curriculum for any skill, craft, or engineering discipline.
-              </p>
-            </div>
-            <button
-              type="button"
-              id="empty-state-ai-bridge-btn"
-              onClick={() => {
-                setImportModalStep(STEPS.INTENT);
-                setShowImportModal(true);
-              }}
-              className="btn-tactile-electric px-4 py-2.5 text-xs sm:text-sm font-bold shrink-0 flex items-center gap-2 shadow-xs cursor-pointer"
-            >
-              <Compass className="w-4 h-4 text-white" />
-              <span>Open Roadmap Architect</span>
-            </button>
-          </div>
-
-          <div className="space-y-3 pt-2 text-left">
-            <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Or mount a curated foundational path:
-            </div>
-            {CURATED_ROADMAPS.map((c) => (
-              <div
-                key={c.id}
-                className="p-4 rounded-2xl border-2 border-slate-200 dark:border-slate-700 flex items-center justify-between gap-4 hover:border-electric-500 transition-colors"
-              >
-                <div>
-                  <h4 className="font-bold text-sm text-slate-900 dark:text-white">{c.name}</h4>
-                  <p className="text-xs text-slate-500">{c.tagline}</p>
-                </div>
-                <button
-                  onClick={() => handleLoadCurated(c)}
-                  className="btn-tactile-electric px-4 py-2 text-xs shrink-0"
-                >
-                  Start Path ➔
-                </button>
-              </div>
-            ))}
-          </div>
-        </div>
+        )}
+        </>
       )}
 
       {/* ── CONCEPT DEEP DIVE DRAWER (INSPECTOR) ── */}
@@ -695,9 +615,6 @@ const RoadmapPage = () => {
           const success = importRoadmap(roadmapData, options);
           if (success) {
             setShowImportModal(false);
-            if (Array.isArray(roadmapData) && roadmapData[0]?.id) {
-              setSelectedSubjectId(roadmapData[0].id);
-            }
             return true;
           }
           return false;

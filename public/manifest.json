@@ -1,0 +1,60 @@
+{
+  "short_name": "LearningTracker",
+  "name": "Learning Tracker",
+  "description": "Plan what to learn, practice with your curriculum and review your progress.",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "type": "image/svg+xml",
+      "sizes": "32x32"
+    },
+    {
+      "src": "/icons/icon-192.svg",
+      "type": "image/svg+xml",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-512.svg",
+      "type": "image/svg+xml",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable.svg",
+      "type": "image/svg+xml",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    }
+  ],
+  "start_url": "/",
+  "background_color": "#0B0F19",
+  "theme_color": "#0B0F19",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
+  "orientation": "any",
+  "categories": ["education", "productivity"],
+  "shortcuts": [
+    {
+      "name": "Now & Next Action",
+      "short_name": "Now",
+      "description": "Jump to prioritized learning action",
+      "url": "/?tab=dashboard",
+      "icons": [{ "src": "/favicon.svg", "sizes": "32x32" }]
+    },
+    {
+      "name": "Study Roadmap",
+      "short_name": "Roadmap",
+      "description": "View knowledge DAG & capability map",
+      "url": "/roadmap",
+      "icons": [{ "src": "/favicon.svg", "sizes": "32x32" }]
+    },
+    {
+      "name": "Growth & Analytics",
+      "short_name": "Growth",
+      "description": "Inspect developmental changes & attention patterns",
+      "url": "/statistics",
+      "icons": [{ "src": "/favicon.svg", "sizes": "32x32" }]
+    }
+  ]
+}

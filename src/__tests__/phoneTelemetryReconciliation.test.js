@@ -11,31 +11,20 @@
 
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
+// Exercise the connected UI only in this suite. phoneBeta.test.js covers the production lock.
+jest.mock('../shared/phoneBeta', () => ({ isPhonePairingLocked: () => false }));
 import FocusSpace from '../components/FocusSpace';
 import { RoadmapProvider, useRoadmap } from '../context/RoadmapContext';
-import {
-  getServerSessionTelemetry,
-  fetchAndReconcileSessionTelemetry,
-  setAuthTokenProvider,
-  resetAuthTokenProvider
-} from '../services/phoneConnectionClient';
-import {
-  formatNormalizedTelemetryResponse,
-  reconcileSessionTelemetry
-} from '../server/phone/telemetryReconciliationService';
+import { getServerSessionTelemetry, setAuthTokenProvider, resetAuthTokenProvider } from '../services/phoneConnectionClient';
+import { formatNormalizedTelemetryResponse } from '../server/phone/telemetryReconciliationService';
 import {
   reconcileLateTelemetry,
   recordFocusTelemetry,
   getTelemetryForSession,
-  getTelemetryStatusForSession,
   clearFocusIntegrityData,
   setPairedDeviceRecord
 } from '../services/focusIntegrityService';
-import {
-  TELEMETRY_PROVENANCE,
-  TELEMETRY_STATUS,
-  APP_CATEGORIES
-} from '../shared/focusIntegrityProtocol';
+import { TELEMETRY_PROVENANCE, APP_CATEGORIES } from '../shared/focusIntegrityProtocol';
 
 describe('Phone Telemetry Retrieval & Reconciliation Regression Suite', () => {
   let originalFetch;
